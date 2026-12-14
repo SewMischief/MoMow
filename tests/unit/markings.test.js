@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { footballMarks } from '../../src/arenas/football/markings.js';
-import { GLYPHS } from '../../src/library/glyphs.js';
+import { GLYPHS } from '../../src/library/fonts/nunito.js';
 import { FIELD } from '../../src/arenas/football/dimensions.js';
 
 const marks = footballMarks();

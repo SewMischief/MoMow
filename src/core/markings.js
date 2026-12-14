@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, ShapeUtils, Color, Vector2 } from 'three';
-import { GLYPHS } from '../library/glyphs.js';
+import { GLYPHS } from '../library/fonts/nunito.js';
 import { PAINTS, PALETTE } from '../library/palette.js';
 
 // Draws field markings as flat vector triangles laid on the ground, so they stay
