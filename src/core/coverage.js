@@ -6,6 +6,7 @@
 export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
   const w = Math.ceil((x1 - x0) * res), h = Math.ceil((z1 - z0) * res);
   const paint = new Uint8Array(w * h);      // 0 = bare, else colour index + 1
+  const free = new Uint8Array(w * h);       // 1 = last painted by touch-up spray (never lowers neatness)
   const target = new Uint16Array(w * h);    // 0 = none, else target index + 1
   const targets = [];                       // { id, color, cells }
   const colorIndex = new Map();
@@ -32,8 +33,8 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
   }
 
   function stampStroke(s, clip) {
-    const v = colorId(s.color), r = s.width / 2 + half, p = s.points, m = s.clip;
-    const set = (k) => { if ((!m || m[k]) && (!clip || clip(k))) paint[k] = v; };
+    const v = colorId(s.color), r = s.width / 2 + half, p = s.points, m = s.clip, f = s.tool === 'spray' ? 1 : 0;
+    const set = (k) => { if ((!m || m[k]) && (!clip || clip(k))) { paint[k] = v; free[k] = f; } };
     if (p.length === 2) capsule(p[0], p[1], p[0], p[1], r, set);
     for (let n = 2; n < p.length; n += 2) capsule(p[n - 2], p[n - 1], p[n], p[n + 1], r, set);
   }
@@ -98,8 +99,8 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     stamp: stampStroke,
     // Stamp just the newest segment of a stroke that is still being painted.
     stampTail(s) {
-      const v = colorId(s.color), r = s.width / 2 + half, p = s.points, n = p.length, m = s.clip;
-      const set = m ? (k) => { if (m[k]) paint[k] = v; } : (k) => { paint[k] = v; };
+      const v = colorId(s.color), r = s.width / 2 + half, p = s.points, n = p.length, m = s.clip, f = s.tool === 'spray' ? 1 : 0;
+      const set = (k) => { if (!m || m[k]) { paint[k] = v; free[k] = f; } };
       if (n === 2) capsule(p[0], p[1], p[0], p[1], r, set);
       else if (n > 2) capsule(p[n - 4], p[n - 3], p[n - 2], p[n - 1], r, set);
     },
@@ -107,7 +108,10 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     unstamp(removed, remaining) {
       const [i0, j0, i1, j1] = bbox(removed);
       const inBox = (k) => { const i = k % w, j = (k / w) | 0; return i >= i0 && i <= i1 && j >= j0 && j <= j1; };
-      for (let j = Math.max(0, j0); j <= Math.min(h - 1, j1); j++) paint.fill(0, j * w + Math.max(0, i0), j * w + Math.min(w - 1, i1) + 1);
+      for (let j = Math.max(0, j0); j <= Math.min(h - 1, j1); j++) {
+        paint.fill(0, j * w + Math.max(0, i0), j * w + Math.min(w - 1, i1) + 1);
+        free.fill(0, j * w + Math.max(0, i0), j * w + Math.min(w - 1, i1) + 1);
+      }
       for (const s of remaining) {
         const [a, b, c, d] = bbox(s);
         if (c < i0 || a > i1 || d < j0 || b > j1) continue;
@@ -127,7 +131,7 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     neatness(slack = 1) {
       let painted = 0, stray = 0;
       for (let k = 0; k < paint.length; k++) {
-        if (!paint[k]) continue;
+        if (!paint[k] || free[k]) continue; // touch-up spray never lowers neatness
         painted++;
         if (!near(k, slack)) stray++;
       }
