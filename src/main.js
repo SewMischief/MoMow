@@ -209,3 +209,6 @@ stage.onTick((dt) => {
 stage.onTick(() => { window.__ready = true; });
 Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __lean: lean, __finish: finish, __save: save, __pick: (id) => { if (runner.select(id)) startTask(); } });
 maybeStats(stage);
+
+// Offline play after the first visit (built game only).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
