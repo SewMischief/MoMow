@@ -13,7 +13,7 @@ describe('jobs', () => {
   });
   it('every task mark exists on the field', () => {
     const ids = new Set(footballMarks().map((m) => m.id));
-    for (const id of SUNDAY_SETUP.tasks.flatMap((t) => t.marks)) expect(ids.has(id), id).toBe(true);
+    for (const id of SUNDAY_SETUP.tasks.filter((t) => t.tool !== 'mower').flatMap((t) => t.marks)) expect(ids.has(id), id).toBe(true);
   });
   it('a task completes at 95% and moves on to the next open task', () => {
     const f = fake(), job = createJobRunner(SUNDAY_SETUP, f.of);
@@ -43,5 +43,20 @@ describe('jobs', () => {
     const f = fake(), job = createJobRunner(SUNDAY_SETUP, f.of, { available: (t) => t.tool === 'line' || t.always });
     expect(job.select('otters')).toBe(false);
     expect(job.select('yard-10')).toBe(true);
+  });
+  it('the Mow task is hidden until added, and skipping it still finishes the job', () => {
+    const f = fake(), job = createJobRunner(SUNDAY_SETUP, f.of);
+    const mow = job.tasks.find((t) => t.id === 'mow');
+    expect(mow.hidden).toBe(true);
+    expect(job.select('mow')).toBe(false);
+    expect(job.add('mow')).toBe(true);
+    expect(job.select('mow')).toBe(true);
+    f.p['@mow'] = 0.96;
+    expect(job.check()).toBe('done');
+    expect(job.current.id).toBe('yard-5');
+    for (const t of job.tasks) if (t.id !== 'mow' && !t.always) t.done = true;
+    const g = createJobRunner(SUNDAY_SETUP, f.of);
+    for (const t of g.tasks) if (!t.optional && !t.always) t.done = true;
+    expect(g.finished).toBe(true);
   });
 });
