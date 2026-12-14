@@ -17,6 +17,9 @@ import { createStencilTool } from './core/stencilTool.js';
 import { groundPoint } from './core/pick.js';
 import { PAINTS } from './library/palette.js';
 import { MOWER_WIDTH } from './library/models.js';
+import { saveGame, loadGame, clearGame } from './core/save.js';
+import { scoreJob } from './core/score.js';
+import { createSound } from './core/sound.js';
 
 const canvas = document.getElementById('view');
 const stage = createStage(canvas);
@@ -51,6 +54,7 @@ bindCameraGestures(canvas, cam, {
   },
 });
 
+const sound = createSound();
 const TOOL_WIDTH = { line: 1 / 6, spray: 0.35, stencil: 1, mower: 0.6 };
 const tool = { color: 'white', width: TOOL_WIDTH.line, tool: 'line' };
 const ui = createControls(document.getElementById('ui'), {
@@ -60,6 +64,10 @@ const ui = createControls(document.getElementById('ui'), {
   onAddTask: (id) => { if (runner.add(id) && runner.select(id)) startTask(); },
   onPickColor: (c) => { tool.color = c; ui.setCans(true, c); },
   onStencil: (action) => stencil.act(action),
+  onMenu: (m) => {
+    if (m === 'restart') restart();
+    if (m === 'sound') ui.setSound(sound.toggle());
+  },
 });
 function showStencil(st) {
   ui.setStencil(st.mode, stencil.fontName, st.busy);
@@ -67,6 +75,7 @@ function showStencil(st) {
   if (st.mode === 'paint') ui.setUndo(painting.canUndo());
 }
 ui.setJob(job.name);
+ui.setSound(sound.on);
 
 // The current task picks the tool, the colour, and the guides that assist follows.
 function startTask() {
@@ -85,16 +94,61 @@ function startTask() {
 function refreshTask() {
   if (stencil.check()) ui.setUndo(painting.canUndo());
   const before = runner.current;
-  if (runner.check() === 'done') { ui.setTasks(runner.tasks, runner.current); ui.celebrate(before.id); startTask(); ui.celebrate(before.id); }
-  else ui.setTasks(runner.tasks, runner.current);
+  if (runner.check() === 'done') {
+    ui.setTasks(runner.tasks, runner.current); ui.celebrate(before.id); startTask(); ui.celebrate(before.id);
+    sound.tick();
+    if (runner.finished && !game.scored) finish();
+    save();
+  } else ui.setTasks(runner.tasks, runner.current);
 }
-startTask();
 
-// Start-of-job card: "Mow first" starts the grass shaggy and puts Mow on the clipboard.
-ui.askStart(job.name).then((choice) => {
-  if (choice === 'mow') { lean.shaggy(); runner.add('mow'); runner.select('mow'); }
+// ---- save and resume: one slot per job, after each task and when the app goes to the background
+const game = { choice: null, scored: false };
+function save() {
+  if (!game.choice) return; // nothing to keep before the start card is answered
+  saveGame(job.id, {
+    choice: game.choice, scored: game.scored, current: runner.current.id,
+    tasks: runner.tasks.map(({ id, done, hidden, progress, started }) => ({ id, done, hidden, progress, started })),
+    paint: painting.snapshot(), lean: lean.snapshot(),
+  });
+}
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+addEventListener('pagehide', save);
+function restart() { clearGame(job.id); game.choice = null; location.reload(); }
+
+const saved = loadGame(job.id);
+if (saved) {
+  Object.assign(game, { choice: saved.choice, scored: saved.scored });
+  lean.restore(saved.lean);
+  for (const s of saved.tasks) Object.assign(runner.tasks.find((t) => t.id === s.id) || {}, s);
+  painting.restore(saved.paint);
+  runner.select(saved.current);
   startTask();
-});
+} else {
+  startTask();
+  // Start-of-job card: "Mow first" starts the grass shaggy and puts Mow on the clipboard.
+  ui.askStart(job.name).then((choice) => {
+    game.choice = choice;
+    if (choice === 'mow') { lean.shaggy(); runner.add('mow'); runner.select('mow'); }
+    startTask();
+    save();
+  });
+}
+// iOS can clear site data unless the game is on the Home Screen: say so once, in Safari only.
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (!standalone && /iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document && !localStorage.getItem('momow.homeTip')) {
+  localStorage.setItem('momow.homeTip', '1');
+  setTimeout(() => ui.showHomeTip(), 1200);
+}
+
+// ---- the finish: a slow camera sweep over the field, then the calm score card
+let sweep = 0;
+function finish() { sweep = 7; }
+function showScore() {
+  game.scored = true; save();
+  const sc = scoreJob({ painting, marks: todo, segments: guideSegments(marks, todo) });
+  ui.showScore(job.name, sc).then((c) => { if (c === 'restart') restart(); });
+}
 
 // Keyboard extras (touch is the main way to play).
 const keys = new Set();
@@ -103,9 +157,18 @@ addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 const key = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
 
 let painting_ = false, since = 0, mowFrom = null;
+const portrait = matchMedia('(orientation: portrait)');
 stage.onTick((dt) => {
   const inp = ui.input;
-  const live = !inp.paused && !inp.arranging;
+  if (sweep > 0) {
+    sweep -= dt;
+    cam.orbit(dt * 0.4, 0);
+    cam.state.across += (30 - cam.state.across) * Math.min(1, dt * 0.6);
+    cam.update(dt, (job.area.x0 + job.area.x1) / 2, 0);
+    if (sweep <= 0) showScore();
+    return;
+  }
+  const live = !inp.paused && !inp.arranging && !portrait.matches;
   let sx = inp.steerX + key('d', 'arrowright') - key('a', 'arrowleft');
   let sy = inp.steerY + key('w', 'arrowup') - key('s', 'arrowdown');
   if (!live) sx = sy = 0;
@@ -124,6 +187,7 @@ stage.onTick((dt) => {
     }
   }
   walker.update(dt, wx, wz, px, pz);
+  sound.update(dt, { speed: walker.state.speed, phase: walker.state.phase, painting: wantPaint, tool: tool.tool });
   cam.update(dt, walker.state.x, walker.state.z);
 
   if (tool.tool === 'mower') {
@@ -143,5 +207,5 @@ stage.onTick((dt) => {
 
 // Hooks for the smoke and speed tests.
 stage.onTick(() => { window.__ready = true; });
-Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __lean: lean, __pick: (id) => { if (runner.select(id)) startTask(); } });
+Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __lean: lean, __finish: finish, __save: save, __pick: (id) => { if (runner.select(id)) startTask(); } });
 maybeStats(stage);

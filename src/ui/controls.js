@@ -24,7 +24,11 @@ const ICON_PM = (plus) => `<svg viewBox="0 0 24 24" width="24" height="24" strok
 
 const ICON_MOWER = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="12" width="13" height="5" rx="1.5" fill="#3f8a4a"/><circle cx="6" cy="18" r="2.2" fill="#2a2a33"/><circle cx="14" cy="18" r="2.2" fill="#2a2a33"/><path d="M15 12 L21 4" stroke="#7d828c" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
-export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, onPickColor, onStencil, paints }) {
+const STAR = (on) => `<svg viewBox="0 0 24 24" width="1em" height="1em"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z" fill="${on ? '#f2c230' : '#e6dcc6'}" stroke="${on ? '#b8860b' : '#c9bca3'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const stars = (n) => [1, 2, 3].map((i) => STAR(i <= n)).join('');
+const ICON_TURN_PHONE = '<svg viewBox="0 0 64 64" width="84" height="84" fill="none" stroke="#8a6f4d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="42" rx="5"/><path d="M8 40 a24 24 0 0 0 22 18"/><path d="M24 58 l6 0 l-2 -6"/></svg>';
+
+export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, onPickColor, onStencil, onMenu, paints }) {
   root.innerHTML = `
     <div class="safe">
       <div class="ctl" id="c-stick"><div class="knob-base"></div><div class="knob"></div></div>
@@ -50,7 +54,10 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, 
       <div class="arrange-bar"><div class="btn" data-a="reset">Reset layout</div><div class="btn" data-a="done">Done</div></div>
       <div class="size-pick"><div class="btn" data-s="little">Little</div><div class="btn" data-s="big">Big</div></div>
       <div class="panel" id="start"><h2></h2><div class="btn" data-start="mow">${ICON_MOWER} Mow first</div><div class="btn go" data-start="paint">Grass is good, start painting</div></div>
-      <div class="panel" id="menu"><h2>Paused</h2><div class="btn" data-m="resume">Resume</div><div class="btn" data-m="arrange">Move buttons</div></div>
+      <div class="panel" id="menu"><h2>Paused</h2><div class="btn" data-m="resume">Resume</div><div class="btn" data-m="arrange">Move buttons</div><div class="btn" data-m="sound">Sound: <span>On</span></div><div class="btn" data-m="restart">Start job over</div></div>
+      <div class="panel" id="score"><h2></h2><div class="big-stars"></div><div class="rows"></div><div class="btn go" data-score="keep">Keep painting</div><div class="btn" data-score="restart">Start job over</div></div>
+      <div class="panel" id="home-tip"><h2>Keep your progress</h2><p>Add Mo' Mow to your Home Screen: tap Share, then "Add to Home Screen".</p><div class="btn go" data-tip="ok">OK</div></div>
+      <div id="portrait"><div class="card">${ICON_TURN_PHONE}<div>Turn your phone sideways</div></div></div>
     </div>`;
   const $ = (s) => root.querySelector(s);
   const safe = $('.safe');
@@ -161,14 +168,28 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, 
     startDone(c); startDone = null;
   });
 
+  // ---- score card and the one-time Home Screen tip
+  const score = $('#score'), tip = $('#home-tip');
+  let scoreDone = null;
+  score.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-score]')?.dataset.score;
+    if (!c) return;
+    score.classList.remove('open'); input.paused = false;
+    scoreDone?.(c); scoreDone = null;
+  });
+  tip.addEventListener('click', (e) => { if (e.target.closest('[data-tip]')) { tip.classList.remove('open'); input.paused = false; } });
+
   // ---- pause menu and arrange mode
   const menu = $('#menu');
   $('#menu-btn').addEventListener('click', () => { input.paused = true; menu.classList.add('open'); });
   menu.addEventListener('click', (e) => {
-    const m = e.target.dataset.m;
+    const m = e.target.closest('[data-m]')?.dataset.m;
     if (!m) return;
+    const btn = e.target.closest('[data-m]');
+    if (btn.dataset.m === 'sound') { onMenu?.('sound'); return; } // stays open
     menu.classList.remove('open'); input.paused = false;
     if (m === 'arrange') setArranging(true);
+    if (m === 'restart') onMenu?.('restart');
   });
   const sizePick = $('.size-pick');
   let picked = null;
@@ -223,7 +244,17 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, 
   return {
     input,
     setAction(label) { actionBtn.textContent = label; },
-    // Shows the start card; resolves to 'mow' or 'paint'.
+    setSound(on) { menu.querySelector('[data-m="sound"] span').textContent = on ? 'On' : 'Off'; },
+    // Calm score card; resolves to 'keep' or 'restart'.
+    showScore(name, sc) {
+      const row = (label, v) => `<div class="row"><span>${label}</span><span class="bar"><i style="width:${Math.round(v * 100)}%"></i></span><span class="pct">${Math.round(v * 100)}%</span></div>`;
+      score.querySelector('h2').textContent = `${name}: done!`;
+      score.querySelector('.big-stars').innerHTML = stars(sc.stars);
+      score.querySelector('.rows').innerHTML = row('Neatness', sc.neatness) + row('Coverage', sc.coverage) + row('Straightness', sc.straightness);
+      score.classList.add('open'); input.paused = true;
+      return new Promise((res) => { scoreDone = res; });
+    },
+    showHomeTip() { tip.classList.add('open'); input.paused = true; },
     askStart(jobName) {
       start.querySelector('h2').textContent = jobName;
       start.classList.add('open'); input.paused = true;
