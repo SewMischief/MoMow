@@ -102,6 +102,14 @@ export function pylon(look = LOOK) {
   return G;
 }
 
+// Hand spray can (white body, red cap). Held by the painter for spray and stencils.
+export function sprayCan() {
+  const G = new Group();
+  part(cyl(0.05, 0.05, 0.2, 10), mat('#eef0f3', 0.5, 0.3), G, [0, 0, 0]);
+  part(cyl(0.035, 0.05, 0.05, 10), mat('#c8402e'), G, [0, 0.12, 0]);
+  return G;
+}
+
 export function paintCan(color) {
   const G = new Group();
   part(cyl(0.1, 0.1, 0.32, 12), mat(color), G, [0, 0.16, 0]);

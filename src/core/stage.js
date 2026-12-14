@@ -12,7 +12,7 @@ const SHADOW_SPAN = 20; // half-width in yards (covers ~40 yd around the focus p
 // The stage owns the renderer, scene, camera, lights and the frame loop.
 // It knows nothing about any sport.
 export function createStage(canvas) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' }) // stencil: masks stencil paint;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;

@@ -19,7 +19,10 @@ const STICK_R = 60;
 const ICON_UNDO = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
 const ICON_CONE = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 L19 20 H5 Z" fill="#ff8a1f"/><path d="M8.2 12h7.6" stroke="#fff" stroke-width="2.2"/><rect x="3" y="19" width="18" height="3" rx="1" fill="#ff8a1f"/></svg>';
 
-export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor, paints }) {
+const ICON_TURN = (flip) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${flip ? ' style="transform:scaleX(-1)"' : ''}><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M3 3v5h5"/></svg>`;
+const ICON_PM = (plus) => `<svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M5 12h14"/>${plus ? '<path d="M12 5v14"/>' : ''}</svg>`;
+
+export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor, onStencil, paints }) {
   root.innerHTML = `
     <div class="safe">
       <div class="ctl" id="c-stick"><div class="knob-base"></div><div class="knob"></div></div>
@@ -29,6 +32,19 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
       <div class="ctl" id="c-clipboard"><div class="clip"></div><div class="paper"></div></div>
       <div class="ctl" id="c-cans">${CAN_ORDER.map((c) => `<div class="can" data-c="${c}">${can(paints[c])}</div>`).join('')}</div>
       <button class="btn" id="menu-btn" aria-label="Pause">II</button>
+      <div class="stencil-bar">
+        <div class="place">
+          <div class="btn font" data-s="font">Aa <span></span></div>
+          <div class="btn" data-s="smaller" aria-label="Smaller">${ICON_PM(false)}</div>
+          <div class="btn" data-s="bigger" aria-label="Bigger">${ICON_PM(true)}</div>
+          <div class="btn" data-s="left" aria-label="Turn left">${ICON_TURN(false)}</div>
+          <div class="btn" data-s="right" aria-label="Turn right">${ICON_TURN(true)}</div>
+          <div class="btn" data-s="reset">Reset</div>
+          <div class="btn go" data-s="ready">Ready</div>
+        </div>
+        <div class="hint">Drag the stencil to move it</div>
+        <div class="paint"><div class="btn" data-s="move">Move stencil</div></div>
+      </div>
       <div class="arrange-bar"><div class="btn" data-a="reset">Reset layout</div><div class="btn" data-a="done">Done</div></div>
       <div class="size-pick"><div class="btn" data-s="little">Little</div><div class="btn" data-s="big">Big</div></div>
       <div class="panel" id="menu"><h2>Paused</h2><div class="btn" data-m="resume">Resume</div><div class="btn" data-m="arrange">Move buttons</div></div>
@@ -123,6 +139,13 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
     if (c) onPickColor(c);
   });
 
+  // ---- stencil bar: shown while a stencil task is on
+  const bar = $('.stencil-bar');
+  bar.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-s]')?.dataset.s;
+    if (a && !input.arranging && !input.paused) onStencil?.(a);
+  });
+
   // ---- pause menu and arrange mode
   const menu = $('#menu');
   $('#menu-btn').addEventListener('click', () => { input.paused = true; menu.classList.add('open'); });
@@ -185,6 +208,12 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
   return {
     input,
     setAction(label) { actionBtn.textContent = label; },
+    setActionEnabled(on) { actionBtn.classList.toggle('disabled', !on); },
+    // mode: 'off' | 'place' | 'paint'. font: the font's name. busy: a font is loading.
+    setStencil(mode, font = '', busy = false) {
+      bar.dataset.mode = mode;
+      bar.querySelector('.font span').textContent = busy ? '…' : font;
+    },
     setUndo(enabled) { els.undo.firstElementChild.classList.toggle('disabled', !enabled); },
     setAssistActive(on) { els.assist.dataset.active = on ? '1' : ''; },
     setJob(name) { paper.dataset.job = name; },

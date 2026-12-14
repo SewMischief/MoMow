@@ -51,14 +51,15 @@ function material(key) {
 }
 
 // A mark's paint target: its colour and its polygons (outer contours and holes) in world x,z.
-export function markPolygons(mk) {
+export function markPolygons(mk, glyphSet) {
   if (mk.kind === 'rect') return { color: mk.color, polygons: [[[mk.x0, mk.z0], [mk.x1, mk.z0], [mk.x1, mk.z1], [mk.x0, mk.z1]]] };
-  return { color: mk.color, polygons: textContours(mk).flat() };
+  return { color: mk.color, polygons: textContours(mk, glyphSet).flat() };
 }
 
 // Lays out a text mark's glyphs and returns, per glyph, its contours in world x,z.
-function textContours(mk) {
-  const glyphs = [...mk.text].map((ch) => GLYPHS[ch]);
+// glyphSet: any font from src/library/fonts (default: the field font).
+export function textContours(mk, glyphSet = GLYPHS) {
+  const glyphs = [...mk.text].map((ch) => glyphSet[ch]);
   const total = glyphs.reduce((s, g) => s + g.w, 0) + mk.gap / mk.h * (glyphs.length - 1);
   const dx = Math.cos(mk.rot), dz = Math.sin(mk.rot); // reading direction
   const ux = dz, uz = -dx;                              // letter "up" direction
@@ -77,6 +78,9 @@ function textContours(mk) {
   }
   return out;
 }
+
+// Flat triangles (x, y, z list) for polygons with holes, at height y above the paint lift.
+export const fillPolygons = (contours, y = 0) => { const out = []; fill(out, contours, y); return out; };
 
 // Fills polygons: a contour inside an odd number of others is a hole of its tightest parent.
 function fill(out, contours, y = 0) {

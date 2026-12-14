@@ -77,3 +77,15 @@
 .can { width: calc(52px * var(--s)); height: calc(60px * var(--s)); min-width: 44px; min-height: 50px; transition: transform .12s; }
 .can.sel { transform: translateY(-8px) scale(1.12); }
 .task.done .box::after { content: ''; width: 5px; height: 9px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+
+/* stencil bar (bottom centre, between the stick and the action button) */
+.stencil-bar { position: absolute; left: 50%; bottom: calc(14px * var(--s)); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 8px; pointer-events: auto; touch-action: none; max-width: 62%; }
+.stencil-bar[data-mode="place"], .stencil-bar[data-mode="paint"] { display: flex; }
+.stencil-bar .place, .stencil-bar .paint { display: none; flex-wrap: wrap; justify-content: center; gap: calc(8px * var(--s)); }
+.stencil-bar[data-mode="place"] .place, .stencil-bar[data-mode="paint"] .paint { display: flex; }
+.stencil-bar .btn { padding: 0 calc(12px * var(--s)); height: calc(50px * var(--s)); min-height: 0; }
+.stencil-bar .btn.font { min-width: calc(120px * var(--s)); }
+.stencil-bar .btn.go { background: var(--green); border-color: #35612a; color: #fff; box-shadow: 0 calc(6px * var(--s)) 0 #35612a, 0 10px 16px rgba(60,40,20,.3); }
+.stencil-bar .hint { display: none; order: -1; background: rgba(40,30,20,.72); color: #fff; font-size: calc(14px * var(--s)); padding: 4px 12px; border-radius: 999px; }
+.stencil-bar[data-mode="place"] .hint { display: block; }
+.arranging .stencil-bar { display: none; }

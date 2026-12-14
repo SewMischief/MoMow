@@ -38,4 +38,35 @@ describe('painting: strokes, coverage, and undo', () => {
     expect(p.undo()).toBeTruthy();
     expect(p.undo()).toBeNull();
   });
+  it('stencil paint lands only inside the stencil holes', () => {
+    const p = make();
+    const hole = [[[2, 2], [4, 2], [4, 4], [2, 4]]];
+    p.coverage.addTarget('box', 'red', hole);
+    p.openStencil(hole);
+    p.begin('red', 1, 'stencil');
+    for (let x = 1; x <= 5; x += 0.25) for (const z of [2.25, 2.75, 3.25, 3.75]) p.add(x, z);
+    p.end();
+    expect(p.progress('box')).toBeGreaterThan(0.95);
+    expect(p.neatness()).toBe(1); // nothing sprayed past the board
+    p.undo();
+    expect(p.progress('box')).toBe(0);
+  });
+  it('a moved stencil target counts where it was laid', () => {
+    const p = make();
+    p.coverage.addTarget('box', 'red', [[[2, 2], [4, 2], [4, 4], [2, 4]]]);
+    const moved = [[[6, 6], [8, 6], [8, 8], [6, 8]]];
+    p.coverage.replaceTarget('box', moved);
+    p.openStencil(moved);
+    p.begin('red', 1, 'stencil');
+    for (let z = 6.25; z < 8; z += 0.5) for (let x = 5.5; x <= 8.5; x += 0.25) p.add(x, z);
+    p.end();
+    expect(p.progress('box')).toBeGreaterThan(0.95);
+  });
+  it('an unused stencil is thrown away', () => {
+    const p = make();
+    const before = stage.scene.children.length;
+    p.openStencil([[[2, 2], [4, 2], [4, 4], [2, 4]]]);
+    p.closeStencil();
+    expect(stage.scene.children.length).toBe(before);
+  });
 });

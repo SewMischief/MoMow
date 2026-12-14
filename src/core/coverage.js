@@ -32,8 +32,8 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
   }
 
   function stampStroke(s, clip) {
-    const v = colorId(s.color), r = s.width / 2 + half, p = s.points;
-    const set = clip ? (k) => { if (clip(k)) paint[k] = v; } : (k) => { paint[k] = v; };
+    const v = colorId(s.color), r = s.width / 2 + half, p = s.points, m = s.clip;
+    const set = (k) => { if ((!m || m[k]) && (!clip || clip(k))) paint[k] = v; };
     if (p.length === 2) capsule(p[0], p[1], p[0], p[1], r, set);
     for (let n = 2; n < p.length; n += 2) capsule(p[n - 2], p[n - 1], p[n], p[n + 1], r, set);
   }
@@ -45,23 +45,43 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     return [cx(a - r), cz(b - r), cx(c + r), cz(d + r)];
   }
 
+  // Visit every cell whose centre is inside the polygons (even-odd, so holes work).
+  function raster(polygons, fn) {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const poly of polygons) for (const [x, z] of poly) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, z); d = Math.max(d, z); }
+    for (let j = Math.max(0, cz(b)); j <= Math.min(h - 1, cz(d)); j++) {
+      const z = z0 + (j + 0.5) / res;
+      for (let i = Math.max(0, cx(a)); i <= Math.min(w - 1, cx(c)); i++) {
+        const x = x0 + (i + 0.5) / res;
+        let hit = false;
+        for (const poly of polygons) if (inside(x, z, poly)) hit = !hit;
+        if (hit) fn(j * w + i);
+      }
+    }
+  }
+
   return {
     size: [w, h],
     // Add a target from polygons (outer contours and holes, world x,z pairs).
     addTarget(id, color, polygons) {
       const index = targets.length + 1, cells = [];
-      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-      for (const poly of polygons) for (const [x, z] of poly) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, z); d = Math.max(d, z); }
-      for (let j = Math.max(0, cz(b)); j <= Math.min(h - 1, cz(d)); j++) {
-        const z = z0 + (j + 0.5) / res;
-        for (let i = Math.max(0, cx(a)); i <= Math.min(w - 1, cx(c)); i++) {
-          const x = x0 + (i + 0.5) / res;
-          let hit = false;
-          for (const poly of polygons) if (inside(x, z, poly)) hit = !hit;
-          if (hit) { target[j * w + i] = index; cells.push(j * w + i); }
-        }
-      }
+      raster(polygons, (k) => { target[k] = index; cells.push(k); });
       targets.push({ id, color, cells });
+    },
+    // Move a target to new polygons (a stencil laid somewhere else).
+    replaceTarget(id, polygons) {
+      const t = targets.find((k) => k.id === id);
+      if (!t) return;
+      const index = targets.indexOf(t) + 1;
+      for (const k of t.cells) if (target[k] === index) target[k] = 0;
+      t.cells = [];
+      raster(polygons, (k) => { target[k] = index; t.cells.push(k); });
+    },
+    // A cell mask (1 = inside) for polygons: used to clip stencil paint.
+    mask(polygons) {
+      const m = new Uint8Array(w * h);
+      raster(polygons, (k) => { m[k] = 1; });
+      return m;
     },
     addRectTarget(id, color, x0r, z0r, x1r, z1r) {
       this.addTarget(id, color, [[[x0r, z0r], [x1r, z0r], [x1r, z1r], [x0r, z1r]]]);
@@ -69,8 +89,8 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     stamp: stampStroke,
     // Stamp just the newest segment of a stroke that is still being painted.
     stampTail(s) {
-      const v = colorId(s.color), r = s.width / 2 + half, p = s.points, n = p.length;
-      const set = (k) => { paint[k] = v; };
+      const v = colorId(s.color), r = s.width / 2 + half, p = s.points, n = p.length, m = s.clip;
+      const set = m ? (k) => { if (m[k]) paint[k] = v; } : (k) => { paint[k] = v; };
       if (n === 2) capsule(p[0], p[1], p[0], p[1], r, set);
       else if (n > 2) capsule(p[n - 4], p[n - 3], p[n - 2], p[n - 1], r, set);
     },

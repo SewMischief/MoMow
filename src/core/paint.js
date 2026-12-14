@@ -1,4 +1,4 @@
-import { BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Color } from 'three';
+import { BufferGeometry, BufferAttribute, Mesh, MeshStandardMaterial, Color, EqualStencilFunc } from 'three';
 
 // Paint lives as flat vector triangles on the ground (one mesh, one draw call), so it
 // stays sharp at any zoom. Strokes are appended in order and drawn in that order
@@ -8,8 +8,9 @@ const CAP_SEGS = 10;        // triangles in each round joint
 const MIN_STEP = 0.04;      // yards between stored points
 const START_VERTS = 60000;
 
-export function createPaintLayer(palette) {
-  let cap = START_VERTS;
+// stencilRef: draw only where a stencil mask wrote this value (stencil tool paint).
+export function createPaintLayer(palette, { stencilRef = 0, renderOrder = -1, startVerts = START_VERTS } = {}) {
+  let cap = startVerts;
   let pos = new Float32Array(cap * 3), col = new Float32Array(cap * 3);
   let count = 0;
   const geo = new BufferGeometry();
@@ -21,8 +22,10 @@ export function createPaintLayer(palette) {
   setAttrs();
   geo.setDrawRange(0, 0);
 
-  const mesh = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, depthTest: false, depthWrite: false }));
-  mesh.renderOrder = -1;     // after the ground and markings, before everything else
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, depthTest: false, depthWrite: false });
+  if (stencilRef) Object.assign(mat, { stencilWrite: true, stencilRef, stencilFunc: EqualStencilFunc });
+  const mesh = new Mesh(geo, mat);
+  mesh.renderOrder = renderOrder; // after the ground and markings, before everything else
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
 
@@ -112,6 +115,7 @@ export function createPaintLayer(palette) {
       dirtyFrom = Infinity;
     },
     get vertexCount() { return count; },
+    dispose() { geo.dispose(); mat.dispose(); },
   };
 }
 
