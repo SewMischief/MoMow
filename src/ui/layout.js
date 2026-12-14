@@ -33,15 +33,15 @@ export function resetLayout(storage = window.localStorage) {
 }
 
 function valid(r) {
-  return ['tl', 'tr', 'bl', 'br'].includes(r.anchor) && isFinite(r.x) && isFinite(r.y)
+  return ['tl', 'tr', 'bl', 'br', 'tc', 'bc'].includes(r.anchor) && isFinite(r.x) && isFinite(r.y)
     && r.x >= 0 && r.x <= 1 && r.y >= 0 && r.y <= 1 && r.size in SIZES;
 }
 
 // Pixel position of a control's top-left corner inside a safe area of w x h,
 // for a control of cw x ch (already scaled).
 export function place(rec, w, h, cw, ch) {
-  const right = rec.anchor[1] === 'r', bottom = rec.anchor[0] === 'b';
-  const x = right ? w - cw - rec.x * w : rec.x * w;
+  const right = rec.anchor[1] === 'r', bottom = rec.anchor[0] === 'b', centre = rec.anchor[1] === 'c';
+  const x = centre ? (w - cw) / 2 + rec.x * w : right ? w - cw - rec.x * w : rec.x * w;
   const y = bottom ? h - ch - rec.y * h : rec.y * h;
   return [Math.max(0, Math.min(w - cw, x)), Math.max(0, Math.min(h - ch, y))];
 }
