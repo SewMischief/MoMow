@@ -136,6 +136,17 @@ function dashed(out, c, closed) {
   }
 }
 
+// Centre lines of the thin marks among `ids` (for guide assist): [[ax, az, bx, bz], ...].
+export function guideSegments(marks, ids) {
+  const out = [];
+  for (const mk of marks) {
+    if (mk.kind !== 'rect' || !ids.includes(mk.id)) continue;
+    if (Math.min(Math.abs(mk.x1 - mk.x0), Math.abs(mk.z1 - mk.z0)) >= 0.5) continue;
+    out.push(centreLine(mk).flat());
+  }
+  return out;
+}
+
 // Thin rects (lines, hashes) get one dashed centre line as their guide.
 function centreLine({ x0, z0, x1, z1 }) {
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;

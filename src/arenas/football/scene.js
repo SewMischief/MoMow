@@ -2,7 +2,7 @@ import { createGround } from '../../core/ground.js';
 import { buildMarkings } from '../../core/markings.js';
 import { PALETTE, PAINTS } from '../../library/palette.js';
 import { TEAMS } from '../../library/teams.js';
-import { painter, striper, goalPost, cone, pylon, paintCan, stands, rng } from '../../library/models.js';
+import { goalPost, cone, pylon, paintCan, stands, rng } from '../../library/models.js';
 import { FIELD, halfWidth as HW, endLineX } from './dimensions.js';
 import { footballMarks, PYLONS } from './markings.js';
 
@@ -30,14 +30,10 @@ export function buildFootball(stage, { guides = new Set(), team = TEAMS.otters }
   cans.forEach((c, i) => add(paintCan(c), 51.6 + Math.cos(i * 1.3) * 0.25, 0, 1 + Math.sin(i * 1.3) * 0.25));
   add(paintCan(PAINTS.navy), 51.6, 0.32, 1);
 
-  // Groundskeeper with the striper on the 5-yard line, walking toward the far sideline.
-  const P = painter();
-  P.legs[0].rotation.x = 0.32; P.legs[1].rotation.x = -0.25;
-  add(P.group, 45, 0, -1.55, Math.PI);
-  add(striper(PAINTS.red), 45, 0, 0, Math.PI);
-
   return {
     // Approved review shot: behind and above the 5-yard line, end zone ahead-left.
     startView: { position: [37.4, 8, -7], target: [50.6, 0, 3.2] },
+    // Where the groundskeeper starts: on the 5-yard line near the near sideline, facing across the field (+z).
+    startPose: { x: 45, z: -20, dirX: 0, dirZ: 1 },
   };
 }

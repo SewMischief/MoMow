@@ -1,0 +1,54 @@
+@font-face { font-family: 'Nunito'; font-weight: 900; font-display: block; src: url('/fonts/nunito-900.woff2') format('woff2'); }
+:root {
+  --cream: #faf3e2; --wood: #8a6f4d; --wood-d: #6b5236; --red: #c8402e; --red-d: #8f2a1d; --green: #4f8a3a;
+  --s: 1; /* UI scale: 1 on iPad, 0.8 on iPhone */
+}
+@media (max-height: 500px) { :root { --s: 0.8; } }
+#ui { font-family: Nunito, system-ui, sans-serif; font-weight: 900; color: var(--wood-d); }
+.safe { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.ctl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; touch-action: none; }
+.btn {
+  background: var(--cream); border: 3px solid var(--wood); border-radius: calc(22px * var(--s));
+  box-shadow: 0 calc(6px * var(--s)) 0 var(--wood), 0 10px 16px rgba(60,40,20,.3);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 44px; min-height: 44px; box-sizing: border-box;
+  font-size: calc(17px * var(--s)); color: var(--wood-d);
+}
+.btn.pressed, .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--wood), 0 6px 10px rgba(60,40,20,.25); }
+.btn.disabled { opacity: .45; }
+.ctl > .btn { width: 100%; height: 100%; }
+
+#c-action { width: calc(124px * var(--s)); height: calc(124px * var(--s)); }
+#c-action .btn { border-radius: 50%; background: var(--red); border-color: var(--red-d); color: #fff; box-shadow: 0 calc(7px * var(--s)) 0 var(--red-d), 0 12px 18px rgba(60,40,20,.35); font-size: calc(22px * var(--s)); letter-spacing: .5px; }
+#c-action .btn.pressed { box-shadow: 0 2px 0 var(--red-d), 0 6px 10px rgba(60,40,20,.25); }
+#c-undo { width: calc(64px * var(--s)); height: calc(56px * var(--s)); }
+#c-assist { height: calc(56px * var(--s)); }
+#c-assist .btn { padding: 0 calc(14px * var(--s)); border-radius: 999px; white-space: nowrap; }
+.switch { width: 46px; height: 26px; border-radius: 13px; background: #b9ad97; position: relative; box-shadow: inset 0 2px 0 rgba(0,0,0,.2); transition: background .15s; }
+.switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.2); transition: left .15s; }
+.on .switch { background: var(--green); }
+.on .switch::after { left: 23px; }
+#c-stick { width: calc(300px * var(--s)); height: calc(220px * var(--s)); }
+
+.knob-base, .knob { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; display: none; }
+.knob-base { width: 120px; height: 120px; margin: -60px 0 0 -60px; background: rgba(250,243,226,.35); border: 3px solid rgba(250,243,226,.85); }
+.knob { width: 58px; height: 58px; margin: -29px 0 0 -29px; background: var(--cream); border: 3px solid var(--wood); box-shadow: 0 5px 0 var(--wood); }
+.steering .knob-base, .steering .knob { display: block; }
+
+#menu-btn { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); width: 48px; height: 48px; padding: 0; pointer-events: auto; border-radius: 14px; }
+.panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: auto; display: none; flex-direction: column; gap: 12px; padding: 18px; background: var(--cream); border: 3px solid var(--wood); border-radius: 22px; box-shadow: 0 8px 0 var(--wood), 0 14px 28px rgba(60,40,20,.35); min-width: 240px; }
+.panel.open { display: flex; }
+.panel h2 { margin: 0 0 4px; font-size: 20px; color: var(--red); text-align: center; }
+.panel .btn { padding: 10px 18px; }
+
+/* arrange mode */
+.arranging .ctl { outline: 3px dashed #fff; outline-offset: 4px; border-radius: 12px; }
+.arranging #c-stick { background: rgba(250,243,226,.18); }
+.arrange-bar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: none; gap: 10px; pointer-events: auto; }
+.arranging .arrange-bar { display: flex; }
+.arranging #menu-btn { display: none; }
+.arrange-bar .btn { padding: 0 16px; }
+.size-pick { position: absolute; display: none; gap: 6px; pointer-events: auto; z-index: 5; }
+.size-pick.open { display: flex; }
+.size-pick .btn { padding: 0 12px; font-size: 15px; }
+.size-pick .btn.sel { background: var(--red); color: #fff; border-color: var(--red-d); box-shadow: 0 3px 0 var(--red-d); }
