@@ -5,7 +5,14 @@ Mo' Mow is built in milestones from the builder handoff doc, one PR each, stacke
 ## Where we are (Dec 14, 2026)
 - Done: M0 skeleton (PR 1), M1 field and scene (PR 2), M2 painting core (PR 3), M3 walking and touch controls (PR 4), M4 jobs and clipboard (PR 5).
 - M5 Stencil and Spray: built and tested on branch `m5-stencil-spray` (all 34 unit and 12 smoke tests pass). Pictures E to E4 in `momow-review/m5/`. Still to do: open PR 6 (base `m4-jobs-hud`), update the status page, post pictures to Goldy.
-- Next after M5: **M6 Mower** (optional Mow task, stripes, start-of-job choice card), then M7 Finish (score card, camera sweep, save with checksum, sound, mute, portrait card, offline).
+- M6 Mower: built on branch `m6-mower` (PR 7, base `m5-stencil-spray`). Pictures F to F3 in `momow-review/m6/`.
+- Next: **M7 Finish** (score card, camera sweep, save with checksum, sound, mute in pause menu, portrait card, offline/PWA). Branch `m7-finish` from `m6-mower`.
+
+## What M6 added
+- Lean texture (`src/core/lean.js`, 4 cells/yd, nearest filter): R,G = grass lean, B = cut. Ground shader (`shadeByLean` in `src/core/ground.js`) shades by lean vs view direction, so stripes flip as the camera orbits. Old vertex-colour stripes removed; "Grass is good" starts with lean bands every 5 yd.
+- Mower model (`mower()`, 1.4 yd deck) and walker rig `mower`.
+- Start card (`ui.askStart`): "Mow first" makes the grass shaggy and adds the optional Mow task (region x 40 to 60). Hidden optional tasks show as "+ Mow the field" on the clipboard (`runner.add`). Optional tasks never block finishing.
+- Mowing has no Undo (by design for now).
 
 ## What M5 added
 - 4 OFL stencil fonts (`src/library/fonts/`, lazy-loaded: Round, College, Slab, Tall).
