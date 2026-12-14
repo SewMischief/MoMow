@@ -1,16 +1,40 @@
 import { createGround } from '../../core/ground.js';
-import { PALETTE } from '../../library/palette.js';
-import { FIELD, halfWidth, endLineX } from './dimensions.js';
+import { buildMarkings } from '../../core/markings.js';
+import { PALETTE, PAINTS } from '../../library/palette.js';
+import { TEAMS } from '../../library/teams.js';
+import { painter, striper, goalPost, cone, pylon, paintCan, stands, rng } from '../../library/models.js';
+import { FIELD, halfWidth as HW, endLineX } from './dimensions.js';
+import { footballMarks, PYLONS } from './markings.js';
 
-// Builds the football arena into the stage. Returns arena info the core can use.
-export function buildFootball(stage) {
+// Builds the football arena into the stage.
+// `guides` = ids of markings not painted yet (from the current job).
+export function buildFootball(stage, { guides = new Set(), team = TEAMS.otters } = {}) {
+  const add = (o, x = 0, y = 0, z = 0, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; stage.scene.add(o); return o; };
   const margin = FIELD.borderWidth + 4;
-  const ground = createGround({
-    x0: -endLineX - margin, x1: endLineX + margin,
-    z0: -halfWidth - margin, z1: halfWidth + margin,
+
+  stage.scene.add(...createGround({
+    x0: -endLineX - margin, x1: endLineX + margin, z0: -HW - margin, z1: HW + margin,
     stripe: 5, colorA: PALETTE.grassA, colorB: PALETTE.grassB, outside: PALETTE.grassOut,
-  });
-  stage.scene.add(...ground);
+  }));
+  stage.scene.add(...buildMarkings(footballMarks(), guides));
+
+  for (const s of [1, -1]) add(goalPost(FIELD.goalPost), s * endLineX, 0, 0, s > 0 ? 0 : Math.PI);
+  for (const [x, z] of PYLONS) add(pylon(), x, 0, z);
+
+  const r = rng(7);
+  for (const side of [1, -1]) add(stands({ x0: -70, x1: 70, d0: HW + 6, side, colors: team.crowd, rng: r }));
+
+  // Props near the work area (home end).
+  for (const [x, z] of [[51.5, 24], [37.5, 25], [47.8, -7.5]]) add(cone(), x, 0, z);
+  const cans = [PAINTS.white, PAINTS.red, PAINTS.white, PAINTS.red, PAINTS.white];
+  cans.forEach((c, i) => add(paintCan(c), 51.6 + Math.cos(i * 1.3) * 0.25, 0, 1 + Math.sin(i * 1.3) * 0.25));
+  add(paintCan(PAINTS.navy), 51.6, 0.32, 1);
+
+  // Groundskeeper with the striper on the 5-yard line, walking toward the far sideline.
+  const P = painter();
+  P.legs[0].rotation.x = 0.32; P.legs[1].rotation.x = -0.25;
+  add(P.group, 45, 0, -1.55, Math.PI);
+  add(striper(PAINTS.red), 45, 0, 0, Math.PI);
 
   return {
     // Approved review shot: behind and above the 5-yard line, end zone ahead-left.

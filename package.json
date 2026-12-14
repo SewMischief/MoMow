@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "opentype.js": "^2.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"
   }
