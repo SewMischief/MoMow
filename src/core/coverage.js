@@ -46,16 +46,25 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
   }
 
   // Visit every cell whose centre is inside the polygons (even-odd, so holes work).
+  // Scanline: per row, find where the edges cross the row's centre and fill between pairs.
   function raster(polygons, fn) {
-    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-    for (const poly of polygons) for (const [x, z] of poly) { a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, z); d = Math.max(d, z); }
+    let b = Infinity, d = -Infinity;
+    for (const poly of polygons) for (const p of poly) { b = Math.min(b, p[1]); d = Math.max(d, p[1]); }
+    const xs = [];
     for (let j = Math.max(0, cz(b)); j <= Math.min(h - 1, cz(d)); j++) {
       const z = z0 + (j + 0.5) / res;
-      for (let i = Math.max(0, cx(a)); i <= Math.min(w - 1, cx(c)); i++) {
-        const x = x0 + (i + 0.5) / res;
-        let hit = false;
-        for (const poly of polygons) if (inside(x, z, poly)) hit = !hit;
-        if (hit) fn(j * w + i);
+      xs.length = 0;
+      for (const poly of polygons) {
+        for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+          const [xi, zi] = poly[i], [xk, zk] = poly[k];
+          if ((zi > z) !== (zk > z)) xs.push(xi + ((z - zi) * (xk - xi)) / (zk - zi));
+        }
+      }
+      xs.sort((p, q) => p - q);
+      for (let n = 0; n + 1 < xs.length; n += 2) {
+        // cells whose centre x is in [xs[n], xs[n+1])
+        const i0 = Math.max(0, Math.ceil((xs[n] - x0) * res - 0.5)), i1 = Math.min(w - 1, Math.ceil((xs[n + 1] - x0) * res - 0.5) - 1);
+        for (let i = i0; i <= i1; i++) fn(j * w + i);
       }
     }
   }
@@ -134,13 +143,4 @@ export function createCoverage({ x0, z0, x1, z1, res = 16 }) {
     }
     return false;
   }
-}
-
-function inside(x, z, poly) {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i], [xj, zj] = poly[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
-  }
-  return hit;
 }
