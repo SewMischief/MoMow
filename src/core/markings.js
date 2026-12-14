@@ -35,7 +35,10 @@ export function buildMarkings(marks, guides = new Set()) {
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
     geo.computeVertexNormals();
-    meshes.push(new Mesh(geo, material(key)));
+    const mesh = new Mesh(geo, material(key));
+    mesh.renderOrder = -2;
+    mesh.receiveShadow = true;
+    meshes.push(mesh);
   }
   return meshes;
 }
@@ -45,6 +48,12 @@ function material(key) {
   if (key === 'guide') return new MeshStandardMaterial({ ...opts, color: PALETTE.chalk, transparent: true, opacity: 0.6, depthWrite: false });
   if (key === 'guideFill') return new MeshStandardMaterial({ ...opts, color: '#ffffff', transparent: true, opacity: 0.13, depthWrite: false });
   return new MeshStandardMaterial({ ...opts, color: new Color(PAINTS[key] || key) });
+}
+
+// A mark's paint target: its colour and its polygons (outer contours and holes) in world x,z.
+export function markPolygons(mk) {
+  if (mk.kind === 'rect') return { color: mk.color, polygons: [[[mk.x0, mk.z0], [mk.x1, mk.z0], [mk.x1, mk.z1], [mk.x0, mk.z1]]] };
+  return { color: mk.color, polygons: textContours(mk).flat() };
 }
 
 // Lays out a text mark's glyphs and returns, per glyph, its contours in world x,z.
