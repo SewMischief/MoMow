@@ -22,7 +22,9 @@ const ICON_CONE = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 
 const ICON_TURN = (flip) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"${flip ? ' style="transform:scaleX(-1)"' : ''}><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M3 3v5h5"/></svg>`;
 const ICON_PM = (plus) => `<svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M5 12h14"/>${plus ? '<path d="M12 5v14"/>' : ''}</svg>`;
 
-export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor, onStencil, paints }) {
+const ICON_MOWER = '<svg class="ico" viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="12" width="13" height="5" rx="1.5" fill="#3f8a4a"/><circle cx="6" cy="18" r="2.2" fill="#2a2a33"/><circle cx="14" cy="18" r="2.2" fill="#2a2a33"/><path d="M15 12 L21 4" stroke="#7d828c" stroke-width="2.2" stroke-linecap="round"/></svg>';
+
+export function createControls(root, { onUndo, onAssist, onPickTask, onAddTask, onPickColor, onStencil, paints }) {
   root.innerHTML = `
     <div class="safe">
       <div class="ctl" id="c-stick"><div class="knob-base"></div><div class="knob"></div></div>
@@ -47,6 +49,7 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
       </div>
       <div class="arrange-bar"><div class="btn" data-a="reset">Reset layout</div><div class="btn" data-a="done">Done</div></div>
       <div class="size-pick"><div class="btn" data-s="little">Little</div><div class="btn" data-s="big">Big</div></div>
+      <div class="panel" id="start"><h2></h2><div class="btn" data-start="mow">${ICON_MOWER} Mow first</div><div class="btn go" data-start="paint">Grass is good, start painting</div></div>
       <div class="panel" id="menu"><h2>Paused</h2><div class="btn" data-m="resume">Resume</div><div class="btn" data-m="arrange">Move buttons</div></div>
     </div>`;
   const $ = (s) => root.querySelector(s);
@@ -117,9 +120,10 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
   function renderTasks(tasks, current) {
     lastTasks = tasks; lastCurrent = current;
     const rows = (clipOpen ? tasks : tasks.filter((t) => t === current)).map((t) => {
+      if (t.hidden) return `<div class="task add" data-t="${esc(t.id)}"><span class="box">+</span><span class="name">${t.tool === 'mower' ? ICON_MOWER : ''}${esc(t.name)}</span></div>`;
       const st = t.done ? 'done' : t === current ? 'now' : t.locked ? 'locked' : 'todo';
       const pct = !t.done && !t.always && t === current ? `<i style="width:${Math.round(t.progress * 100)}%"></i>` : '';
-      return `<div class="task ${st}" data-t="${esc(t.id)}"><span class="box"></span><span class="name">${esc(t.name)}${pct ? `<span class="prog">${pct}</span>` : ''}</span></div>`;
+      return `<div class="task ${st}" data-t="${esc(t.id)}"><span class="box"></span><span class="name">${t.tool === 'mower' ? ICON_MOWER : ''}${esc(t.name)}${pct ? `<span class="prog">${pct}</span>` : ''}</span></div>`;
     }).join('');
     paper.innerHTML = `<div class="title">${esc(paper.dataset.job || '')}<span class="more">${clipOpen ? '▴' : '▾'}</span></div>${rows}`;
     layoutAll();
@@ -127,7 +131,8 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
   els.clipboard.addEventListener('pointerup', (e) => {
     if (input.arranging) return;
     const row = e.target.closest('.task');
-    if (row && clipOpen && !row.classList.contains('done') && !row.classList.contains('locked')) { onPickTask(row.dataset.t); if (window.innerHeight <= 500) clipOpen = false; }
+    if (row && clipOpen && row.classList.contains('add')) { onAddTask?.(row.dataset.t); if (window.innerHeight <= 500) clipOpen = false; }
+    else if (row && clipOpen && !row.classList.contains('done') && !row.classList.contains('locked')) { onPickTask(row.dataset.t); if (window.innerHeight <= 500) clipOpen = false; }
     else if (!row || !clipOpen) clipOpen = !clipOpen;
     if (lastTasks) renderTasks(lastTasks, lastCurrent);
   });
@@ -144,6 +149,16 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
   bar.addEventListener('click', (e) => {
     const a = e.target.closest('[data-s]')?.dataset.s;
     if (a && !input.arranging && !input.paused) onStencil?.(a);
+  });
+
+  // ---- start-of-job card: mow first, or go straight to painting
+  const start = $('#start');
+  let startDone = null;
+  start.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-start]')?.dataset.start;
+    if (!c || !startDone) return;
+    start.classList.remove('open'); input.paused = false;
+    startDone(c); startDone = null;
   });
 
   // ---- pause menu and arrange mode
@@ -208,6 +223,12 @@ export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor
   return {
     input,
     setAction(label) { actionBtn.textContent = label; },
+    // Shows the start card; resolves to 'mow' or 'paint'.
+    askStart(jobName) {
+      start.querySelector('h2').textContent = jobName;
+      start.classList.add('open'); input.paused = true;
+      return new Promise((res) => { startDone = res; });
+    },
     setActionEnabled(on) { actionBtn.classList.toggle('disabled', !on); },
     // mode: 'off' | 'place' | 'paint'. font: the font's name. busy: a font is loading.
     setStencil(mode, font = '', busy = false) {

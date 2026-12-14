@@ -89,3 +89,10 @@
 .stencil-bar .hint { display: none; order: -1; background: rgba(40,30,20,.72); color: #fff; font-size: calc(14px * var(--s)); padding: 4px 12px; border-radius: 999px; }
 .stencil-bar[data-mode="place"] .hint { display: block; }
 .arranging .stencil-bar { display: none; }
+
+/* start card and the mower task */
+#start .btn { padding: 12px 18px; font-size: 18px; }
+#start .btn.go { background: var(--green); border-color: #35612a; color: #fff; box-shadow: 0 6px 0 #35612a, 0 10px 16px rgba(60,40,20,.3); }
+.paper .ico { vertical-align: -3px; margin-right: 4px; }
+.task.add { color: #8a7a62; }
+.task.add .box { border-style: dashed; color: var(--wood); line-height: 1; }

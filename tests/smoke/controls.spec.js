@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const ready = async (page) => { await page.goto('./'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); await page.waitForTimeout(300); };
+const ready = async (page) => { await page.goto('./'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); await page.click('[data-start="paint"]'); await page.waitForTimeout(300); };
 
 // Sends touch-style pointer events to an element (lets two fingers be down at once).
 async function pointer(page, sel, type, id, dx = 0, dy = 0) {
