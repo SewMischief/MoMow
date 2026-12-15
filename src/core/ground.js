@@ -6,7 +6,7 @@ import {
 // Flat ground with sharp-edged mowing stripes (vertex colours) and a small tiled
 // speckle texture for grass grain. Costs one draw call and a 128 px texture.
 // x0..x1 / z0..z1 in yards; stripes run across the field every `stripe` yards.
-const TILE = 3; // yards per speckle tile
+const TILE = 1; // yards per speckle tile (fine grain up close)
 
 export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside, seed = 1 }) {
   const detail = speckle(128, seed);
@@ -31,6 +31,7 @@ export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside, 
   geo.computeVertexNormals();
   const field = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.95 }));
   field.receiveShadow = true;
+  outer.renderOrder = field.renderOrder = -3; // ground first, then markings, then paint
 
   return [outer, field];
 }
