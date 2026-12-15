@@ -1,0 +1,25 @@
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Size check (gzipped JS + CSS under 400 KB)
+        run: |
+          total=$(cat dist/assets/*.js dist/assets/*.css | gzip -c | wc -c)
+          echo "First load: $((total / 1024)) KB gzipped"
+          test "$total" -lt 409600
+      - run: npx playwright install --with-deps webkit chromium
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: test-results/shots, if-no-files-found: ignore }

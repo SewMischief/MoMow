@@ -1,0 +1,33 @@
+# dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# secrets and local settings (never commit)
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# test output
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# logs
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# scratch scripts from build sessions
+*.tmp.mjs
