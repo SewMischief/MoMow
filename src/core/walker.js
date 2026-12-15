@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { painter, striper, sprayCan } from '../library/models.js';
+import { painter, striper, sprayCan, mower } from '../library/models.js';
 
 // The groundskeeper pushing a machine. Moves by a steer vector in world x,z,
 // turns smoothly, swings legs while walking, and reports the nozzle position.
@@ -8,18 +8,20 @@ const TURN = 6;             // how fast the heading follows the stick (per secon
 // Per tool: how far ahead of the walker's centre the paint lands, and where the
 // painter stands (behind the line machine, or in the middle with a spray can).
 const RIGS = {
-  line: { nozzle: 0.35, back: 1.55, machine: true },
-  hand: { nozzle: 0.75, back: 0, machine: false },
+  line: { nozzle: 0.35, back: 1.55, machine: 'striper' },
+  mower: { nozzle: 0.35, back: 1.6, machine: 'mower' },
+  hand: { nozzle: 0.75, back: 0, machine: null },
 };
 
 export function createWalker(stage, { x, z, dirX, dirZ }, paint = '#c8402e') {
   const root = new Group();
   const body = painter();
   const machine = striper(paint);
+  const mowerModel = mower();
   const can = sprayCan();
   can.position.set(0.27, 1.24, -0.64); can.rotation.x = -0.5; // in the right hand, aimed down
   body.group.add(can);
-  root.add(body.group, machine);
+  root.add(body.group, machine, mowerModel);
   stage.scene.add(root);
   let rig = RIGS.line;
 
@@ -33,8 +35,9 @@ export function createWalker(stage, { x, z, dirX, dirZ }, paint = '#c8402e') {
     nozzle.z = state.z + state.hz * rig.nozzle;
   }
   function setTool(tool) {
-    rig = tool === 'line' ? RIGS.line : RIGS.hand;
-    machine.visible = rig.machine;
+    rig = RIGS[tool] || RIGS.hand;
+    machine.visible = rig.machine === 'striper';
+    mowerModel.visible = rig.machine === 'mower';
     can.visible = !rig.machine;
     body.group.position.z = rig.back;
     body.arms[1].rotation.x = rig.machine ? 0.95 : 1.35; // spray arm reaches forward

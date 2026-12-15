@@ -8,6 +8,8 @@ export const SUNDAY_SETUP = {
   // Work area for paint and coverage, in yards (the home 10 yards, end zone, and borders).
   area: { x0: 37, z0: -29, x1: 63, z1: 29, res: 16 },
   tasks: [
+    // Optional: added by "Mow first" on the start card, or later from the clipboard.
+    { id: 'mow', name: 'Mow the field', tool: 'mower', color: null, marks: ['@mow'], optional: true, region: { x0: 40, z0: -26.667, x1: 60, z1: 26.667 } },
     { id: 'goal-line', name: 'Goal line', tool: 'line', color: 'white', marks: ['goal-home'], startDone: true },
     { id: 'hashes-1-4', name: 'Hashes 1–4', tool: 'line', color: 'white', marks: hashes(49, 46), startDone: true },
     { id: 'yard-5', name: '5-yard line', tool: 'line', color: 'white', marks: ['yard-45'] },
@@ -20,4 +22,4 @@ export const SUNDAY_SETUP = {
 };
 
 // Marks still to paint when the job starts (everything in tasks not done at start).
-export const todoMarks = (job) => job.tasks.filter((t) => !t.startDone).flatMap((t) => t.marks);
+export const todoMarks = (job) => job.tasks.filter((t) => !t.startDone && t.tool !== 'mower').flatMap((t) => t.marks);

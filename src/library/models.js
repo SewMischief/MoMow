@@ -76,6 +76,25 @@ export function striper(paint = '#c8402e', look = LOOK) {
   return G;
 }
 
+// Wide walk-behind mower (like a commercial 50-inch deck). Faces -z; deck centre at z = -0.35.
+export const MOWER_WIDTH = 1.4;
+export function mower(look = LOOK) {
+  const G = new Group();
+  const body = mat('#3f8a4a'), metal = mat(look.metal, 0.4, 0.6), tire = mat(look.tire), dark = mat('#2b2f36');
+  part(box(MOWER_WIDTH, 0.16, 0.9), body, G, [0, 0.2, -0.35]);
+  part(box(MOWER_WIDTH - 0.1, 0.05, 0.8), dark, G, [0, 0.1, -0.35]);
+  part(box(0.55, 0.3, 0.5), dark, G, [0, 0.42, 0.25]);
+  part(box(0.5, 0.06, 0.45), body, G, [0, 0.6, 0.25]);
+  for (const [x, z, r] of [[-0.62, -0.75, 0.09], [0.62, -0.75, 0.09], [-0.36, 0.35, 0.2], [0.36, 0.35, 0.2]]) {
+    part(cyl(r, r, 0.09, 14), tire, G, [x, r, z], [0, 0, Math.PI / 2]);
+  }
+  const hb = new Group(); hb.position.set(0, 0.45, 0.45); hb.rotation.x = 0.6; G.add(hb);
+  for (const x of [-0.24, 0.24]) part(cyl(0.025, 0.025, 0.8, 8), metal, hb, [x, 0.4, 0]);
+  part(cyl(0.025, 0.025, 0.56, 8), metal, hb, [0, 0.8, 0], [0, 0, Math.PI / 2]);
+  for (const x of [-0.26, 0.26]) part(cyl(0.038, 0.038, 0.13, 8), tire, hb, [x, 0.8, 0], [0, 0, Math.PI / 2]);
+  return G;
+}
+
 // Single-post "slingshot" goal post. Sits on x = 0 (the end line), base behind it on +x.
 export function goalPost({ crossbarHeight, uprightsApart, uprightAbove, offset }, look = LOOK) {
   const G = new Group(), m = mat(look.post, 0.55);

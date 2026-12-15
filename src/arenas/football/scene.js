@@ -1,4 +1,5 @@
 import { createGround } from '../../core/ground.js';
+import { createLean } from '../../core/lean.js';
 import { buildMarkings } from '../../core/markings.js';
 import { PALETTE, PAINTS } from '../../library/palette.js';
 import { TEAMS } from '../../library/teams.js';
@@ -12,10 +13,11 @@ export function buildFootball(stage, { guides = new Set(), team = TEAMS.otters }
   const add = (o, x = 0, y = 0, z = 0, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; stage.scene.add(o); return o; };
   const margin = FIELD.borderWidth + 4;
 
-  stage.scene.add(...createGround({
-    x0: -endLineX - margin, x1: endLineX + margin, z0: -HW - margin, z1: HW + margin,
-    stripe: 5, colorA: PALETTE.grassA, colorB: PALETTE.grassB, outside: PALETTE.grassOut,
-  }));
+  const box = { x0: -endLineX - margin, x1: endLineX + margin, z0: -HW - margin, z1: HW + margin };
+  const lean = createLean(box);
+  lean.striped(5);
+  stage.onTick(() => lean.flush());
+  stage.scene.add(...createGround({ ...box, color: PALETTE.grass, outside: PALETTE.grassOut, lean }));
   stage.scene.add(...buildMarkings(footballMarks(), guides));
 
   for (const s of [1, -1]) add(goalPost(FIELD.goalPost), s * endLineX, 0, 0, s > 0 ? 0 : Math.PI);
@@ -31,6 +33,7 @@ export function buildFootball(stage, { guides = new Set(), team = TEAMS.otters }
   add(paintCan(PAINTS.navy), 51.6, 0.32, 1);
 
   return {
+    lean,
     // Approved review shot: behind and above the 5-yard line, end zone ahead-left.
     startView: { position: [37.4, 8, -7], target: [50.6, 0, 3.2] },
     // Where the groundskeeper starts: on the 5-yard line near the near sideline, facing across the field (+z).

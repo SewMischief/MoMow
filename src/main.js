@@ -16,6 +16,7 @@ import { createStencilBoard } from './core/stencil.js';
 import { createStencilTool } from './core/stencilTool.js';
 import { groundPoint } from './core/pick.js';
 import { PAINTS } from './library/palette.js';
+import { MOWER_WIDTH } from './library/models.js';
 
 const canvas = document.getElementById('view');
 const stage = createStage(canvas);
@@ -24,8 +25,10 @@ const marks = footballMarks();
 const todo = todoMarks(job);
 const arena = buildFootball(stage, { guides: new Set(todo) });
 const painting = createPainting(stage, { palette: PAINTS, area: job.area, marks, todo });
-const READY_TOOLS = new Set(['line', 'stencil', 'spray']); // the mower arrives in milestone 6
-const runner = createJobRunner(job, painting.progress, { available: (t) => READY_TOOLS.has(t.tool) });
+const READY_TOOLS = new Set(['line', 'stencil', 'spray', 'mower']);
+const lean = arena.lean;
+const progressOf = (id) => (id === '@mow' ? lean.progress() : painting.progress(id));
+const runner = createJobRunner(job, progressOf, { available: (t) => READY_TOOLS.has(t.tool) });
 for (const t of runner.tasks) t.locked = !READY_TOOLS.has(t.tool);
 let guides = [];
 
@@ -54,6 +57,7 @@ const ui = createControls(document.getElementById('ui'), {
   paints: PAINTS,
   onUndo: () => { painting.undo(); refreshTask(); ui.setUndo(painting.canUndo()); },
   onPickTask: (id) => { if (runner.select(id)) startTask(); },
+  onAddTask: (id) => { if (runner.add(id) && runner.select(id)) startTask(); },
   onPickColor: (c) => { tool.color = c; ui.setCans(true, c); },
   onStencil: (action) => stencil.act(action),
 });
@@ -74,6 +78,7 @@ function startTask() {
   ui.setAction(TOOL_ACTION[t.tool]);
   ui.setCans(t.tool === 'line' || t.tool === 'spray', t.color);
   if (t.tool === 'stencil') stencil.start(t); else stencil.stop();
+  if (t.tool === 'mower' && !t.started) { t.started = true; lean.setRegion(t.region); }
   ui.setUndo(false);
   ui.setTasks(runner.tasks, t);
 }
@@ -85,13 +90,19 @@ function refreshTask() {
 }
 startTask();
 
+// Start-of-job card: "Mow first" starts the grass shaggy and puts Mow on the clipboard.
+ui.askStart(job.name).then((choice) => {
+  if (choice === 'mow') { lean.shaggy(); runner.add('mow'); runner.select('mow'); }
+  startTask();
+});
+
 // Keyboard extras (touch is the main way to play).
 const keys = new Set();
 addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 const key = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
 
-let painting_ = false, since = 0;
+let painting_ = false, since = 0, mowFrom = null;
 stage.onTick((dt) => {
   const inp = ui.input;
   const live = !inp.paused && !inp.arranging;
@@ -115,6 +126,13 @@ stage.onTick((dt) => {
   walker.update(dt, wx, wz, px, pz);
   cam.update(dt, walker.state.x, walker.state.z);
 
+  if (tool.tool === 'mower') {
+    const n = walker.nozzle;
+    if (wantPaint && mowFrom) lean.mow(mowFrom[0], mowFrom[1], n.x, n.z, MOWER_WIDTH);
+    mowFrom = wantPaint ? [n.x, n.z] : null;
+    if (wantPaint && (since += dt) > 0.3) { since = 0; refreshTask(); }
+    return;
+  }
   if (wantPaint && !painting_) { painting.begin(tool.color, tool.width, tool.tool); painting_ = true; }
   if (painting_) {
     painting.add(walker.nozzle.x, walker.nozzle.z);
@@ -125,5 +143,5 @@ stage.onTick((dt) => {
 
 // Hooks for the smoke and speed tests.
 stage.onTick(() => { window.__ready = true; });
-Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __pick: (id) => { if (runner.select(id)) startTask(); } });
+Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __lean: lean, __pick: (id) => { if (runner.select(id)) startTask(); } });
 maybeStats(stage);

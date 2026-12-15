@@ -1,14 +1,15 @@
 import {
-  PlaneGeometry, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Mesh, DataTexture,
-  RGBAFormat, RepeatWrapping, SRGBColorSpace, Color, LinearMipmapLinearFilter,
+  PlaneGeometry, MeshStandardMaterial, Mesh, DataTexture,
+  RGBAFormat, RepeatWrapping, SRGBColorSpace, LinearMipmapLinearFilter,
 } from 'three';
 
-// Flat ground with sharp-edged mowing stripes (vertex colours) and a small tiled
-// speckle texture for grass grain. Costs one draw call and a 128 px texture.
-// x0..x1 / z0..z1 in yards; stripes run across the field every `stripe` yards.
+// Flat ground with a small tiled speckle texture for grass grain. Mowing stripes
+// come from the lean texture (see lean.js): the shader shades each patch by how its
+// grass leans compared with the view direction, so stripes flip as the camera turns.
+// x0..x1 / z0..z1 in yards. Costs one draw call, a 128 px texture, and the lean texture.
 const TILE = 1; // yards per speckle tile (fine grain up close)
 
-export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside, seed = 1 }) {
+export function createGround({ x0, x1, z0, z1, color, outside, lean, seed = 1 }) {
   const detail = speckle(128, seed);
 
   const outer = new Mesh(new PlaneGeometry(400, 400), new MeshStandardMaterial({ color: outside, roughness: 1 }));
@@ -16,24 +17,40 @@ export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside, 
   outer.position.y = -0.01;
   outer.receiveShadow = true;
 
-  const pos = [], col = [], uv = [];
-  const a = new Color(colorA), b = new Color(colorB);
-  let i = 0;
-  for (let x = x0; x < x1 - 1e-6; x += stripe, i++) {
-    const xe = Math.min(x + stripe, x1), c = i % 2 ? b : a;
-    const quad = [[x, z0], [x, z1], [xe, z1], [x, z0], [xe, z1], [xe, z0]];
-    for (const [px, pz] of quad) { pos.push(px, 0, pz); col.push(c.r, c.g, c.b); uv.push(px / TILE, pz / TILE); }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
-  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  geo.computeVertexNormals();
-  const field = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.95 }));
+  const geo = new PlaneGeometry(x1 - x0, z1 - z0);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+  const uv = geo.getAttribute('uv'), pos = geo.getAttribute('position');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / TILE, pos.getZ(i) / TILE);
+  const mat = new MeshStandardMaterial({ color, map: detail, roughness: 0.95 });
+  if (lean) shadeByLean(mat, lean);
+  const field = new Mesh(geo, mat);
   field.receiveShadow = true;
   outer.renderOrder = field.renderOrder = -3; // ground first, then markings, then paint
 
   return [outer, field];
+}
+
+// Grass bent away from the viewer looks light, bent toward the viewer looks dark.
+// Uncut (shaggy) grass is a touch darker and even.
+const STRIPE = '0.14', SHAGGY = 'vec3(0.93, 0.92, 0.86)';
+function shadeByLean(mat, lean) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      leanMap: { value: lean.texture }, leanOrigin: { value: lean.origin }, leanSpan: { value: lean.span },
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nuniform sampler2D leanMap;\nuniform vec2 leanOrigin;\nuniform vec2 leanSpan;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec4 L = texture2D(leanMap, (vGround - leanOrigin) / leanSpan);
+        vec2 view = vGround - cameraPosition.xz;
+        float s = dot(L.rg * 2.0 - 1.0, view / max(length(view), 1e-3));
+        diffuseColor.rgb *= mix(${SHAGGY}, vec3(1.0 + ${STRIPE} * s), L.b);`);
+  };
+  mat.customProgramCacheKey = () => 'lean';
 }
 
 // Grey speckle around 1.0 so it only adds grain on top of the stripe colours.
