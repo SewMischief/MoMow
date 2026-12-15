@@ -1,23 +1,72 @@
+import './style.css';
 import { createStage } from './core/stage.js';
 import { createPainting } from './core/painting.js';
+import { createWalker } from './core/walker.js';
+import { createFollowCamera } from './core/camera.js';
+import { bindCameraGestures } from './core/gestures.js';
+import { guideAssist } from './core/assist.js';
+import { guideSegments } from './core/markings.js';
 import { maybeStats } from './core/stats.js';
+import { createControls } from './ui/controls.js';
 import { buildFootball } from './arenas/football/scene.js';
 import { footballMarks } from './arenas/football/markings.js';
 import { SUNDAY_SETUP } from './arenas/football/jobs.js';
 import { PAINTS } from './library/palette.js';
 
-const stage = createStage(document.getElementById('view'));
+const canvas = document.getElementById('view');
+const stage = createStage(canvas);
 const job = SUNDAY_SETUP;
+const marks = footballMarks();
 const arena = buildFootball(stage, { guides: new Set(job.todo) });
-const painting = createPainting(stage, { palette: PAINTS, area: job.area, marks: footballMarks(), todo: job.todo });
+const painting = createPainting(stage, { palette: PAINTS, area: job.area, marks, todo: job.todo });
+const guides = guideSegments(marks, job.todo);
 
-const { position, target } = arena.startView;
-stage.camera.position.set(...position);
-stage.camera.lookAt(...target);
-stage.focus(target[0], target[2]);
+const walker = createWalker(stage, arena.startPose, PAINTS.red);
+walker.state.bounds = { x0: -64, x1: 64, z0: -30, z1: 30 };
+const cam = createFollowCamera(stage, { yaw: Math.PI + 0.45, pitch: 0.5, across: 18 });
+bindCameraGestures(canvas, cam);
+
+const tool = { color: 'white', width: 1 / 6, tool: 'line' };
+const ui = createControls(document.getElementById('ui'), {
+  onUndo: () => { painting.undo(); ui.setUndo(painting.canUndo()); },
+});
+
+// Keyboard extras (touch is the main way to play).
+const keys = new Set();
+addEventListener('keydown', (e) => keys.add(e.key.toLowerCase()));
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+const key = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
+
+let painting_ = false;
+stage.onTick((dt) => {
+  const inp = ui.input;
+  const live = !inp.paused && !inp.arranging;
+  let sx = inp.steerX + key('d', 'arrowright') - key('a', 'arrowleft');
+  let sy = inp.steerY + key('w', 'arrowup') - key('s', 'arrowdown');
+  if (!live) sx = sy = 0;
+  const [fx, fz] = cam.forward();
+  let wx = -fz * sx + fx * sy, wz = fx * sx + fz * sy; // screen right * sx + screen up * sy
+  const wantPaint = live && (inp.action || keys.has(' '));
+
+  let px = 0, pz = 0;
+  if (wantPaint && inp.assist && Math.hypot(wx, wz) > 0.05) {
+    const s = walker.state, n = walker.nozzle;
+    const a = guideAssist(guides, n.x, n.z, s.hx, s.hz);
+    if (a.on) {
+      const m = Math.min(1, Math.hypot(wx, wz));
+      wx += (a.dirX * m - wx) * 0.6; wz += (a.dirZ * m - wz) * 0.6;
+      px = a.pullX; pz = a.pullZ;
+    }
+  }
+  walker.update(dt, wx, wz, px, pz);
+  cam.update(dt, walker.state.x, walker.state.z);
+
+  if (wantPaint && !painting_) { painting.begin(tool.color, tool.width, tool.tool); painting_ = true; }
+  if (painting_) painting.add(walker.nozzle.x, walker.nozzle.z);
+  if (!wantPaint && painting_) { painting.end(); painting_ = false; ui.setUndo(painting.canUndo()); }
+});
 
 // Hooks for the smoke and speed tests.
 stage.onTick(() => { window.__ready = true; });
-window.__stage = stage;
-window.__painting = painting;
+Object.assign(window, { __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui });
 maybeStats(stage);

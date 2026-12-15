@@ -1,0 +1,156 @@
+import './ui.css';
+import { capture } from '../core/capture.js';
+import { loadLayout, saveLayout, resetLayout, place, fromPixels, SIZES } from './layout.js';
+
+// On-screen touch controls: floating steer stick, hold-to-use action button, Undo,
+// guide assist, a small pause menu, and arrange mode for moving and resizing controls.
+const DEFAULTS = {
+  stick:  { anchor: 'bl', x: 0,    y: 0,    size: 'little' },
+  action: { anchor: 'br', x: 0.03, y: 0.06, size: 'little' },
+  assist: { anchor: 'tr', x: 0.02, y: 0.03, size: 'little' },
+  undo:   { anchor: 'tr', x: 0.02, y: 0.22, size: 'little' },
+};
+const STICK_R = 60;
+const ICON_UNDO = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
+const ICON_CONE = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 L19 20 H5 Z" fill="#ff8a1f"/><path d="M8.2 12h7.6" stroke="#fff" stroke-width="2.2"/><rect x="3" y="19" width="18" height="3" rx="1" fill="#ff8a1f"/></svg>';
+
+export function createControls(root, { onUndo, onAssist }) {
+  root.innerHTML = `
+    <div class="safe">
+      <div class="ctl" id="c-stick"><div class="knob-base"></div><div class="knob"></div></div>
+      <div class="ctl" id="c-action"><div class="btn">PAINT</div></div>
+      <div class="ctl" id="c-assist"><div class="btn on">${ICON_CONE}<span>Guide assist</span><span class="switch"></span></div></div>
+      <div class="ctl" id="c-undo"><div class="btn disabled" aria-label="Undo">${ICON_UNDO}</div></div>
+      <button class="btn" id="menu-btn" aria-label="Pause">II</button>
+      <div class="arrange-bar"><div class="btn" data-a="reset">Reset layout</div><div class="btn" data-a="done">Done</div></div>
+      <div class="size-pick"><div class="btn" data-s="little">Little</div><div class="btn" data-s="big">Big</div></div>
+      <div class="panel" id="menu"><h2>Paused</h2><div class="btn" data-m="resume">Resume</div><div class="btn" data-m="arrange">Move buttons</div></div>
+    </div>`;
+  const $ = (s) => root.querySelector(s);
+  const safe = $('.safe');
+  const els = { stick: $('#c-stick'), action: $('#c-action'), assist: $('#c-assist'), undo: $('#c-undo') };
+  const input = { steerX: 0, steerY: 0, action: false, assist: true, arranging: false, paused: false };
+  let layout = loadLayout(DEFAULTS);
+
+  // ---- placement (CSS transforms only)
+  function layoutAll() {
+    const w = safe.clientWidth, h = safe.clientHeight;
+    for (const [id, el] of Object.entries(els)) {
+      const r = layout[id], k = SIZES[r.size];
+      const [x, y] = place(r, w, h, el.offsetWidth * k, el.offsetHeight * k);
+      el.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    }
+  }
+  window.addEventListener('resize', () => { layout = loadLayout(DEFAULTS); layoutAll(); });
+  requestAnimationFrame(layoutAll);
+  document.fonts?.ready.then(layoutAll);
+
+  // ---- steer stick: appears where the thumb lands inside its area
+  const base = els.stick.querySelector('.knob-base'), knob = els.stick.querySelector('.knob');
+  let stickId = null, ox = 0, oy = 0;
+  els.stick.addEventListener('pointerdown', (e) => {
+    if (input.arranging || stickId !== null) return;
+    stickId = e.pointerId; capture(els.stick, e);
+    const k = SIZES[layout.stick.size], r = els.stick.getBoundingClientRect();
+    ox = (e.clientX - r.left) / k; oy = (e.clientY - r.top) / k;
+    base.style.left = knob.style.left = ox + 'px'; base.style.top = knob.style.top = oy + 'px';
+    els.stick.classList.add('steering');
+  });
+  els.stick.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== stickId) return;
+    const k = SIZES[layout.stick.size], r = els.stick.getBoundingClientRect();
+    let dx = (e.clientX - r.left) / k - ox, dy = (e.clientY - r.top) / k - oy;
+    const d = Math.hypot(dx, dy);
+    if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    input.steerX = dx / STICK_R; input.steerY = -dy / STICK_R;
+  });
+  const stickUp = (e) => {
+    if (e.pointerId !== stickId) return;
+    stickId = null; input.steerX = input.steerY = 0;
+    knob.style.transform = ''; els.stick.classList.remove('steering');
+  };
+  els.stick.addEventListener('pointerup', stickUp);
+  els.stick.addEventListener('pointercancel', stickUp);
+
+  // ---- action button (hold)
+  const actionBtn = els.action.firstElementChild;
+  const actionUp = () => { input.action = false; actionBtn.classList.remove('pressed'); };
+  els.action.addEventListener('pointerdown', (e) => {
+    if (input.arranging) return;
+    capture(els.action, e); input.action = true; actionBtn.classList.add('pressed');
+  });
+  els.action.addEventListener('pointerup', actionUp);
+  els.action.addEventListener('pointercancel', actionUp);
+
+  // ---- taps
+  const tap = (el, fn) => el.addEventListener('pointerup', (e) => { if (!input.arranging) fn(e); });
+  tap(els.undo, () => onUndo());
+  tap(els.assist, () => { input.assist = !input.assist; els.assist.firstElementChild.classList.toggle('on', input.assist); onAssist?.(input.assist); });
+
+  // ---- pause menu and arrange mode
+  const menu = $('#menu');
+  $('#menu-btn').addEventListener('click', () => { input.paused = true; menu.classList.add('open'); });
+  menu.addEventListener('click', (e) => {
+    const m = e.target.dataset.m;
+    if (!m) return;
+    menu.classList.remove('open'); input.paused = false;
+    if (m === 'arrange') setArranging(true);
+  });
+  const sizePick = $('.size-pick');
+  let picked = null;
+  function setArranging(on) {
+    input.arranging = on; root.classList.toggle('arranging', on);
+    sizePick.classList.remove('open'); actionUp();
+  }
+  $('.arrange-bar').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'done') { saveLayout(layout); setArranging(false); }
+    if (a === 'reset') { resetLayout(); layout = loadLayout(DEFAULTS); layoutAll(); sizePick.classList.remove('open'); }
+  });
+  sizePick.addEventListener('click', (e) => {
+    const s = e.target.dataset.s;
+    if (!s || !picked) return;
+    layout[picked] = { ...layout[picked], size: s };
+    layoutAll(); showSizePick(picked);
+  });
+  function showSizePick(id) {
+    picked = id;
+    if (id === 'stick') { sizePick.classList.remove('open'); return; } // the stick area has no size toggle
+    const r = els[id].getBoundingClientRect(), sr = safe.getBoundingClientRect();
+    sizePick.style.left = Math.max(0, Math.min(sr.width - 170, r.left - sr.left)) + 'px';
+    sizePick.style.top = (r.top - sr.top > 70 ? r.top - sr.top - 58 : r.bottom - sr.top + 10) + 'px';
+    for (const b of sizePick.children) b.classList.toggle('sel', b.dataset.s === layout[id].size);
+    sizePick.classList.add('open');
+  }
+  for (const [id, el] of Object.entries(els)) {
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (!input.arranging) return;
+      e.stopPropagation(); capture(el, e);
+      const k = SIZES[layout[id].size], r = el.getBoundingClientRect(), sr = safe.getBoundingClientRect();
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: r.left - sr.left, y: r.top - sr.top, k, moved: false };
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (Math.hypot(dx, dy) > 6) drag.moved = true;
+      if (!drag.moved) return;
+      const w = safe.clientWidth, h = safe.clientHeight, cw = el.offsetWidth * drag.k, ch = el.offsetHeight * drag.k;
+      layout[id] = fromPixels(layout[id], drag.x + dx, drag.y + dy, w, h, cw, ch);
+      layoutAll(); sizePick.classList.remove('open');
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved) showSizePick(id);
+      drag = null;
+    });
+  }
+
+  return {
+    input,
+    setAction(label) { actionBtn.textContent = label; },
+    setUndo(enabled) { els.undo.firstElementChild.classList.toggle('disabled', !enabled); },
+    setAssistActive(on) { els.assist.dataset.active = on ? '1' : ''; },
+  };
+}

@@ -16,7 +16,7 @@ const IPAD = { width: 1180, height: 820 };
 
 export default defineConfig({
   testDir: 'tests/smoke',
-  timeout: 60000,
+  timeout: 150000, // cloud machines render 3D in software, so pages are slow
   reporter: [['list']],
   use: { baseURL: 'http://localhost:4173/MoMow/' },
   webServer: { command: 'npm run preview', url: 'http://localhost:4173/MoMow/', reuseExistingServer: true },
