@@ -65,6 +65,34 @@ export function createLean({ x0, z0, x1, z1, res = 4 }) {
     progress: () => Math.min(1, regionDone / regionCells),
     // Upload changes (call once per frame; cheap when nothing changed).
     flush() { if (dirty) { texture.needsUpdate = true; dirty = false; } },
+    // Run-length encoded copy for the save file.
+    snapshot() {
+      const runs = [], mow = [];
+      let last = -1, n = 0;
+      for (let k = 0; k < w * h; k++) {
+        const v = (data[k * 4] << 16) | (data[k * 4 + 1] << 8) | data[k * 4 + 2];
+        if (v === last) n++; else { if (n) runs.push(n, last); last = v; n = 1; }
+      }
+      runs.push(n, last);
+      last = -1; n = 0;
+      for (let k = 0; k < w * h; k++) { if (mowed[k] === last) n++; else { if (n) mow.push(n, last); last = mowed[k]; n = 1; } }
+      mow.push(n, last);
+      return { size: [w, h], runs, mow, region, regionDone };
+    },
+    restore(snap) {
+      if (!snap || snap.size[0] !== w || snap.size[1] !== h) return false;
+      let k = 0;
+      for (let i = 0; i < snap.runs.length; i += 2) for (let c = 0; c < snap.runs[i]; c++, k++) {
+        const v = snap.runs[i + 1], o = k * 4;
+        data[o] = v >> 16; data[o + 1] = (v >> 8) & 255; data[o + 2] = v & 255; data[o + 3] = 255;
+      }
+      k = 0;
+      for (let i = 0; i < snap.mow.length; i += 2) for (let c = 0; c < snap.mow[i]; c++, k++) mowed[k] = snap.mow[i + 1];
+      if (snap.region) { region = snap.region; regionCells = Math.max(1, Math.round((region.x1 - region.x0) * res) * Math.round((region.z1 - region.z0) * res)); }
+      regionDone = snap.regionDone || 0;
+      dirty = true;
+      return true;
+    },
     leanAt(x, z) {
       const i = Math.floor((x - x0) * res), j = Math.floor((z - z0) * res), o = (j * w + i) * 4;
       return [data[o] / 127.5 - 1, data[o + 1] / 127.5 - 1, data[o + 2] > 0];

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const ready = async (page) => { await page.goto('./'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); await page.click('[data-start="paint"]'); await page.waitForTimeout(300); };
+const ready = async (page) => { await page.goto('./'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); if (await page.locator('#start.open').count()) await page.click('[data-start="paint"]'); await page.waitForTimeout(300); };
 
 // Screen point of a ground point (x, 0, z), from the camera's matrices.
 const screenOf = (page, x, z) => page.evaluate(({ x, z }) => {

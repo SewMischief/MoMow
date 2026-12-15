@@ -6,7 +6,15 @@ Mo' Mow is built in milestones from the builder handoff doc, one PR each, stacke
 - Done: M0 skeleton (PR 1), M1 field and scene (PR 2), M2 painting core (PR 3), M3 walking and touch controls (PR 4), M4 jobs and clipboard (PR 5).
 - M5 Stencil and Spray: built and tested on branch `m5-stencil-spray` (all 34 unit and 12 smoke tests pass). Pictures E to E4 in `momow-review/m5/`. Still to do: open PR 6 (base `m4-jobs-hud`), update the status page, post pictures to Goldy.
 - M6 Mower: built on branch `m6-mower` (PR 7, base `m5-stencil-spray`). Pictures F to F3 in `momow-review/m6/`.
-- Next: **M7 Finish** (score card, camera sweep, save with checksum, sound, mute in pause menu, portrait card, offline/PWA). Branch `m7-finish` from `m6-mower`.
+- M7 Finish: built on branch `m7-finish` (PR 8, base `m6-mower`). All of v1 is now built. 47 unit and 24 smoke tests pass.
+- Next: Goldy reviews PRs 1 to 8 and merges them in order. Nothing goes live until he says "make it so"; then add a GitHub Pages deploy workflow (it was removed on purpose).
+
+## What M7 added
+- Save (`src/core/save.js`): one slot per job in localStorage, versioned JSON with an FNV-1a checksum, `MIGRATE` table for old versions. Saves after each task and when the app goes to the background. Stores task states, every paint stroke (`painting.snapshot/restore`, stencil sessions included), and the lean texture (run-length encoded).
+- Score (`src/core/score.js`): neatness, coverage, straightness, 1 to 3 stars. Touch-up spray never lowers neatness (coverage `free` mask). Finish: 7 s camera sweep, then the score card (shown once; "Keep painting" or "Start job over").
+- Sound (`src/core/sound.js`): synthesized with Web Audio, no files. Starts on first touch (iOS rule). Mute switch in the pause menu (saved).
+- Pause menu: Sound on/off, Start job over. Portrait shows a turn-your-phone card and pauses. One-time "Add to Home Screen" tip on iPhone/iPad Safari.
+- Offline: `scripts/offline.js` Vite plugin writes `sw.js` (cache-first, `ignoreVary` because module scripts send Origin).
 
 ## What M6 added
 - Lean texture (`src/core/lean.js`, 4 cells/yd, nearest filter): R,G = grass lean, B = cut. Ground shader (`shadeByLean` in `src/core/ground.js`) shades by lean vs view direction, so stripes flip as the camera orbits. Old vertex-colour stripes removed; "Grass is good" starts with lean bands every 5 yd.

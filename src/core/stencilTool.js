@@ -45,7 +45,7 @@ export function createStencilTool({ painting, board, marks, onChange = () => {} 
         }
         if (action === 'ready') {
           painting.coverage.replaceTarget(st.markId, board.polygons);
-          painting.openStencil(board.polygons);
+          painting.openStencil(board.polygons, st.markId);
           painting.newTask();
           st.mode = 'paint';
         }
