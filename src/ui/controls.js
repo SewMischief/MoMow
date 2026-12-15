@@ -9,18 +9,25 @@ const DEFAULTS = {
   action: { anchor: 'br', x: 0.03, y: 0.06, size: 'little' },
   assist: { anchor: 'tr', x: 0.02, y: 0.03, size: 'little' },
   undo:   { anchor: 'tr', x: 0.02, y: 0.22, size: 'little' },
+  clipboard: { anchor: 'tl', x: 0.01, y: 0.02, size: 'little' },
+  cans:   { anchor: 'bc', x: 0,    y: 0.03, size: 'little' },
 };
+const CAN_ORDER = ['white', 'red', 'navy', 'gold', 'black'];
+const can = (col) => `<svg viewBox="0 0 60 70" width="100%" height="100%"><ellipse cx="30" cy="64" rx="22" ry="4" fill="rgba(60,40,20,.25)"/><path d="M8 16 V58 Q8 64 30 64 Q52 64 52 58 V16" fill="#c9ccd2" stroke="#7d828c" stroke-width="2"/><rect x="8" y="28" width="44" height="20" fill="#faf3e2"/><circle cx="30" cy="38" r="6" fill="${col}" stroke="rgba(0,0,0,.25)"/><ellipse cx="30" cy="16" rx="22" ry="7" fill="${col}" stroke="#7d828c" stroke-width="2"/><ellipse cx="26" cy="14.5" rx="9" ry="2.2" fill="#fff" opacity=".35"/><path d="M44 18 Q45 26 43.5 30 Q42 33 44.5 34 Q47 33 46 28 Q45.5 22 47 19 Z" fill="${col}" stroke="rgba(0,0,0,.2)" stroke-width=".8"/><path d="M8 18 Q4 6 30 2 Q56 6 52 18" fill="none" stroke="#7d828c" stroke-width="2"/></svg>`;
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const STICK_R = 60;
 const ICON_UNDO = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
 const ICON_CONE = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2 L19 20 H5 Z" fill="#ff8a1f"/><path d="M8.2 12h7.6" stroke="#fff" stroke-width="2.2"/><rect x="3" y="19" width="18" height="3" rx="1" fill="#ff8a1f"/></svg>';
 
-export function createControls(root, { onUndo, onAssist }) {
+export function createControls(root, { onUndo, onAssist, onPickTask, onPickColor, paints }) {
   root.innerHTML = `
     <div class="safe">
       <div class="ctl" id="c-stick"><div class="knob-base"></div><div class="knob"></div></div>
       <div class="ctl" id="c-action"><div class="btn">PAINT</div></div>
       <div class="ctl" id="c-assist"><div class="btn on">${ICON_CONE}<span>Guide assist</span><span class="switch"></span></div></div>
       <div class="ctl" id="c-undo"><div class="btn disabled" aria-label="Undo">${ICON_UNDO}</div></div>
+      <div class="ctl" id="c-clipboard"><div class="clip"></div><div class="paper"></div></div>
+      <div class="ctl" id="c-cans">${CAN_ORDER.map((c) => `<div class="can" data-c="${c}">${can(paints[c])}</div>`).join('')}</div>
       <button class="btn" id="menu-btn" aria-label="Pause">II</button>
       <div class="arrange-bar"><div class="btn" data-a="reset">Reset layout</div><div class="btn" data-a="done">Done</div></div>
       <div class="size-pick"><div class="btn" data-s="little">Little</div><div class="btn" data-s="big">Big</div></div>
@@ -28,7 +35,7 @@ export function createControls(root, { onUndo, onAssist }) {
     </div>`;
   const $ = (s) => root.querySelector(s);
   const safe = $('.safe');
-  const els = { stick: $('#c-stick'), action: $('#c-action'), assist: $('#c-assist'), undo: $('#c-undo') };
+  const els = { stick: $('#c-stick'), action: $('#c-action'), assist: $('#c-assist'), undo: $('#c-undo'), clipboard: $('#c-clipboard'), cans: $('#c-cans') };
   const input = { steerX: 0, steerY: 0, action: false, assist: true, arranging: false, paused: false };
   let layout = loadLayout(DEFAULTS);
 
@@ -87,6 +94,34 @@ export function createControls(root, { onUndo, onAssist }) {
   const tap = (el, fn) => el.addEventListener('pointerup', (e) => { if (!input.arranging) fn(e); });
   tap(els.undo, () => onUndo());
   tap(els.assist, () => { input.assist = !input.assist; els.assist.firstElementChild.classList.toggle('on', input.assist); onAssist?.(input.assist); });
+
+  // ---- clipboard: tap the title to open or close the list, tap an open task to pick it
+  const paper = els.clipboard.querySelector('.paper');
+  let clipOpen = window.innerHeight > 500, lastTasks = null, lastCurrent = null;
+  function renderTasks(tasks, current) {
+    lastTasks = tasks; lastCurrent = current;
+    const rows = (clipOpen ? tasks : tasks.filter((t) => t === current)).map((t) => {
+      const st = t.done ? 'done' : t === current ? 'now' : t.locked ? 'locked' : 'todo';
+      const pct = !t.done && !t.always && t === current ? `<i style="width:${Math.round(t.progress * 100)}%"></i>` : '';
+      return `<div class="task ${st}" data-t="${esc(t.id)}"><span class="box"></span><span class="name">${esc(t.name)}${pct ? `<span class="prog">${pct}</span>` : ''}</span></div>`;
+    }).join('');
+    paper.innerHTML = `<div class="title">${esc(paper.dataset.job || '')}<span class="more">${clipOpen ? '▴' : '▾'}</span></div>${rows}`;
+    layoutAll();
+  }
+  els.clipboard.addEventListener('pointerup', (e) => {
+    if (input.arranging) return;
+    const row = e.target.closest('.task');
+    if (row && clipOpen && !row.classList.contains('done') && !row.classList.contains('locked')) { onPickTask(row.dataset.t); if (window.innerHeight <= 500) clipOpen = false; }
+    else if (!row || !clipOpen) clipOpen = !clipOpen;
+    if (lastTasks) renderTasks(lastTasks, lastCurrent);
+  });
+
+  // ---- paint cans
+  els.cans.addEventListener('pointerup', (e) => {
+    if (input.arranging) return;
+    const c = e.target.closest('.can')?.dataset.c;
+    if (c) onPickColor(c);
+  });
 
   // ---- pause menu and arrange mode
   const menu = $('#menu');
@@ -152,5 +187,16 @@ export function createControls(root, { onUndo, onAssist }) {
     setAction(label) { actionBtn.textContent = label; },
     setUndo(enabled) { els.undo.firstElementChild.classList.toggle('disabled', !enabled); },
     setAssistActive(on) { els.assist.dataset.active = on ? '1' : ''; },
+    setJob(name) { paper.dataset.job = name; },
+    setTasks: renderTasks,
+    // Bounce the checkbox of a task that just finished.
+    celebrate(id) {
+      const box = paper.querySelector(`[data-t="${CSS.escape(id)}"] .box`);
+      if (box) { box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop'); }
+    },
+    setCans(visible, color) {
+      els.cans.style.visibility = visible ? '' : 'hidden';
+      for (const c of els.cans.children) c.classList.toggle('sel', c.dataset.c === color);
+    },
   };
 }

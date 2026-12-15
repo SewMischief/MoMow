@@ -1,10 +1,23 @@
-// Jobs refer to markings by id. A job lists which marks start done and which are tasks.
-// (Task order, tools and completion come in the jobs milestone.)
+// Jobs are data. A job lists its tasks in order; each task names the tool it uses,
+// the paint colour it wants, and the marking ids it covers.
+const hashes = (a, b) => { const ids = []; for (let x = a; x >= b; x--) ids.push(`hash-${x}`, `tick-${x}`); return ids; };
+
 export const SUNDAY_SETUP = {
   id: 'sunday-setup',
   name: 'Sunday Setup',
   // Work area for paint and coverage, in yards (the home 10 yards, end zone, and borders).
   area: { x0: 37, z0: -29, x1: 63, z1: 29, res: 16 },
-  // Marks still to paint when the job starts.
-  todo: ['yard-45', 'hash-44', 'hash-43', 'hash-42', 'hash-41', 'tick-44', 'tick-43', 'tick-42', 'tick-41', 'yard-40', 'num-40', 'endzone-home'],
+  tasks: [
+    { id: 'goal-line', name: 'Goal line', tool: 'line', color: 'white', marks: ['goal-home'], startDone: true },
+    { id: 'hashes-1-4', name: 'Hashes 1–4', tool: 'line', color: 'white', marks: hashes(49, 46), startDone: true },
+    { id: 'yard-5', name: '5-yard line', tool: 'line', color: 'white', marks: ['yard-45'] },
+    { id: 'hashes-6-9', name: 'Hashes 6–9', tool: 'line', color: 'white', marks: hashes(44, 41) },
+    { id: 'yard-10', name: '10-yard line', tool: 'line', color: 'white', marks: ['yard-40'] },
+    { id: 'tens', name: 'Both "10" numbers', tool: 'stencil', color: 'white', marks: ['num-40'] },
+    { id: 'otters', name: 'End zone: OTTERS', tool: 'stencil', color: 'red', marks: ['endzone-home'] },
+    { id: 'touch-ups', name: 'Touch-ups', tool: 'spray', color: 'white', marks: [], always: true },
+  ],
 };
+
+// Marks still to paint when the job starts (everything in tasks not done at start).
+export const todoMarks = (job) => job.tasks.filter((t) => !t.startDone).flatMap((t) => t.marks);
