@@ -1,39 +1,55 @@
 import {
-  PlaneGeometry, MeshStandardMaterial, Mesh, DataTexture, RGBAFormat, NearestFilter,
-  ClampToEdgeWrapping, SRGBColorSpace, Color,
+  PlaneGeometry, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Mesh, DataTexture,
+  RGBAFormat, RepeatWrapping, SRGBColorSpace, Color, LinearMipmapLinearFilter,
 } from 'three';
 
-// A flat ground with mowing stripes. Stripes are a tiny 1-px-per-stripe texture with
-// nearest filtering, so edges stay sharp at any zoom and it costs almost nothing.
-// x0..x1 / z0..z1 in yards; stripes run across x every `stripe` yards.
-export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside }) {
-  const meshes = [];
+// Flat ground with sharp-edged mowing stripes (vertex colours) and a small tiled
+// speckle texture for grass grain. Costs one draw call and a 128 px texture.
+// x0..x1 / z0..z1 in yards; stripes run across the field every `stripe` yards.
+const TILE = 3; // yards per speckle tile
+
+export function createGround({ x0, x1, z0, z1, stripe, colorA, colorB, outside, seed = 1 }) {
+  const detail = speckle(128, seed);
 
   const outer = new Mesh(new PlaneGeometry(400, 400), new MeshStandardMaterial({ color: outside, roughness: 1 }));
   outer.rotation.x = -Math.PI / 2;
   outer.position.y = -0.01;
   outer.receiveShadow = true;
-  meshes.push(outer);
 
-  const count = Math.round((x1 - x0) / stripe);
-  const data = new Uint8Array(count * 4);
+  const pos = [], col = [], uv = [];
   const a = new Color(colorA), b = new Color(colorB);
-  for (let i = 0; i < count; i++) {
-    const hex = (i % 2 ? b : a).getHex(); // sRGB bytes (Color stores linear values)
-    data.set([hex >> 16, (hex >> 8) & 255, hex & 255, 255], i * 4);
+  let i = 0;
+  for (let x = x0; x < x1 - 1e-6; x += stripe, i++) {
+    const xe = Math.min(x + stripe, x1), c = i % 2 ? b : a;
+    const quad = [[x, z0], [x, z1], [xe, z1], [x, z0], [xe, z1], [xe, z0]];
+    for (const [px, pz] of quad) { pos.push(px, 0, pz); col.push(c.r, c.g, c.b); uv.push(px / TILE, pz / TILE); }
   }
-  const tex = new DataTexture(data, count, 1, RGBAFormat);
-  tex.magFilter = tex.minFilter = NearestFilter;
-  tex.wrapS = tex.wrapT = ClampToEdgeWrapping;
-  tex.colorSpace = SRGBColorSpace;
-  tex.needsUpdate = true;
-
-  const geo = new PlaneGeometry(x1 - x0, z1 - z0);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const field = new Mesh(geo, new MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const field = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, map: detail, roughness: 0.95 }));
   field.receiveShadow = true;
-  meshes.push(field);
 
-  return meshes;
+  return [outer, field];
+}
+
+// Grey speckle around 1.0 so it only adds grain on top of the stripe colours.
+function speckle(size, seed) {
+  const data = new Uint8Array(size * size * 4);
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < size * size; i++) {
+    const v = 235 + Math.floor(rnd() * 20) - (rnd() < 0.08 ? 25 : 0);
+    data.set([v, v, v, 255], i * 4);
+  }
+  const t = new DataTexture(data, size, size, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.colorSpace = SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
 }

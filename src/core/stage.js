@@ -1,7 +1,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, HemisphereLight, DirectionalLight,
   SphereGeometry, MeshBasicMaterial, Mesh, Float32BufferAttribute, BackSide,
-  ACESFilmicToneMapping, PCFSoftShadowMap, MathUtils,
+  ACESFilmicToneMapping, PCFShadowMap, MathUtils,
 } from 'three';
 import { PALETTE } from '../library/palette.js';
 
@@ -15,13 +15,13 @@ export function createStage(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
 
   const scene = new Scene();
   scene.background = new Color(PALETTE.sky);
-  scene.fog = new Fog(PALETTE.fog, 60, 160);
+  scene.fog = new Fog(PALETTE.fog, 110, 300);
 
   const camera = new PerspectiveCamera(42, 1, 0.1, 400);
 
