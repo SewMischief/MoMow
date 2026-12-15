@@ -13,7 +13,7 @@ export const SUNDAY_SETUP = {
     { id: 'yard-5', name: '5-yard line', tool: 'line', color: 'white', marks: ['yard-45'] },
     { id: 'hashes-6-9', name: 'Hashes 6–9', tool: 'line', color: 'white', marks: hashes(44, 41) },
     { id: 'yard-10', name: '10-yard line', tool: 'line', color: 'white', marks: ['yard-40'] },
-    { id: 'tens', name: 'Both "10" numbers', tool: 'stencil', color: 'white', marks: ['num-40'] },
+    { id: 'tens', name: 'Both "10" numbers', tool: 'stencil', color: 'white', marks: ['num-40-near', 'num-40-far'] },
     { id: 'otters', name: 'End zone: OTTERS', tool: 'stencil', color: 'red', marks: ['endzone-home'] },
     { id: 'touch-ups', name: 'Touch-ups', tool: 'spray', color: 'white', marks: [], always: true },
   ],

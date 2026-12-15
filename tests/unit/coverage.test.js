@@ -50,3 +50,28 @@ describe('coverage and neatness', () => {
     expect(cov.progress('line')).toBeGreaterThan(0.45);
   });
 });
+
+describe('coverage: fast scanline fill', () => {
+  it('matches a cell-by-cell inside test for letters with holes', async () => {
+    const { footballMarks } = await import('../../src/arenas/football/markings.js');
+    const { markPolygons } = await import('../../src/core/markings.js');
+    const area = { x0: 37, z0: -29, x1: 63, z1: 29, res: 16 };
+    const cov = createCoverage(area);
+    const polys = markPolygons(footballMarks().find((m) => m.id === 'endzone-home')).polygons;
+    const t0 = performance.now();
+    const fast = cov.mask(polys);
+    const ms = performance.now() - t0;
+    const inside = (x, z, poly) => { let hit = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit; } return hit; };
+    const [w, h] = cov.size;
+    let diff = 0, n = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = area.x0 + (i + 0.5) / 16, z = area.z0 + (j + 0.5) / 16;
+      let hit = false; for (const p of polys) if (inside(x, z, p)) hit = !hit;
+      if (hit) n++;
+      if (hit !== !!fast[j * w + i]) diff++;
+    }
+    expect(n).toBeGreaterThan(1000);
+    expect(diff).toBeLessThanOrEqual(n * 0.001);
+    expect(ms).toBeLessThan(100);
+  });
+});

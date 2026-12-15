@@ -47,7 +47,7 @@ export function footballMarks() {
     const value = String(50 - Math.abs(x));
     for (const s of [1, -1]) {
       const zc = s * (HW - N.bottomFromSideline - N.height / 2);
-      m.push({ id: `num-${x}`, kind: 'text', text: value, x, z: zc, h: N.height, rot: s > 0 ? 0 : Math.PI, gap: 1.2, color: 'white' });
+      m.push({ id: `num-${x}-${s > 0 ? 'far' : 'near'}`, kind: 'text', text: value, x, z: zc, h: N.height, rot: s > 0 ? 0 : Math.PI, gap: 1.2, color: 'white' });
     }
   }
 

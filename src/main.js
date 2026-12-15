@@ -12,6 +12,9 @@ import { buildFootball } from './arenas/football/scene.js';
 import { footballMarks } from './arenas/football/markings.js';
 import { SUNDAY_SETUP, todoMarks } from './arenas/football/jobs.js';
 import { createJobRunner, TOOL_ACTION } from './core/jobs.js';
+import { createStencilBoard } from './core/stencil.js';
+import { createStencilTool } from './core/stencilTool.js';
+import { groundPoint } from './core/pick.js';
 import { PAINTS } from './library/palette.js';
 
 const canvas = document.getElementById('view');
@@ -21,7 +24,7 @@ const marks = footballMarks();
 const todo = todoMarks(job);
 const arena = buildFootball(stage, { guides: new Set(todo) });
 const painting = createPainting(stage, { palette: PAINTS, area: job.area, marks, todo });
-const READY_TOOLS = new Set(['line']); // stencil, spray, and mower arrive in later milestones
+const READY_TOOLS = new Set(['line', 'stencil', 'spray']); // the mower arrives in milestone 6
 const runner = createJobRunner(job, painting.progress, { available: (t) => READY_TOOLS.has(t.tool) });
 for (const t of runner.tasks) t.locked = !READY_TOOLS.has(t.tool);
 let guides = [];
@@ -29,16 +32,36 @@ let guides = [];
 const walker = createWalker(stage, arena.startPose, PAINTS.red);
 walker.state.bounds = { x0: -64, x1: 64, z0: -30, z1: 30 };
 const cam = createFollowCamera(stage, { yaw: Math.PI + 0.45, pitch: 0.5, across: 18 });
-bindCameraGestures(canvas, cam);
 
-const TOOL_WIDTH = { line: 1 / 6, spray: 0.35, stencil: 0.5, mower: 0.6 };
+// Stencils: a board the player lays down, then paints through.
+const a = job.area;
+const board = createStencilBoard(stage, { bounds: { x0: a.x0 + 1, z0: a.z0 + 1, x1: a.x1 - 1, z1: a.z1 - 1 } });
+const stencil = createStencilTool({ painting, board, marks, onChange: (st) => showStencil(st) });
+bindCameraGestures(canvas, cam, {
+  // In place mode, a finger that lands on the stencil slides it instead of turning the view.
+  grab(e) {
+    if (stencil.state.mode !== 'place' || ui.input.arranging || ui.input.paused) return null;
+    const p = groundPoint(stage, e.clientX, e.clientY);
+    if (!p || !board.hit(p[0], p[1])) return null;
+    const ox = board.state.x - p[0], oz = board.state.z - p[1];
+    return { move(ev) { const q = groundPoint(stage, ev.clientX, ev.clientY); if (q) board.moveTo(q[0] + ox, q[1] + oz); } };
+  },
+});
+
+const TOOL_WIDTH = { line: 1 / 6, spray: 0.35, stencil: 1, mower: 0.6 };
 const tool = { color: 'white', width: TOOL_WIDTH.line, tool: 'line' };
 const ui = createControls(document.getElementById('ui'), {
   paints: PAINTS,
   onUndo: () => { painting.undo(); refreshTask(); ui.setUndo(painting.canUndo()); },
   onPickTask: (id) => { if (runner.select(id)) startTask(); },
   onPickColor: (c) => { tool.color = c; ui.setCans(true, c); },
+  onStencil: (action) => stencil.act(action),
 });
+function showStencil(st) {
+  ui.setStencil(st.mode, stencil.fontName, st.busy);
+  ui.setActionEnabled(st.mode !== 'place');
+  if (st.mode === 'paint') ui.setUndo(painting.canUndo());
+}
 ui.setJob(job.name);
 
 // The current task picks the tool, the colour, and the guides that assist follows.
@@ -47,12 +70,15 @@ function startTask() {
   tool.tool = t.tool; tool.width = TOOL_WIDTH[t.tool]; tool.color = t.color;
   guides = guideSegments(marks, t.marks);
   painting.newTask();
+  walker.setTool(t.tool);
   ui.setAction(TOOL_ACTION[t.tool]);
-  ui.setCans(t.tool !== 'mower', t.color);
+  ui.setCans(t.tool === 'line' || t.tool === 'spray', t.color);
+  if (t.tool === 'stencil') stencil.start(t); else stencil.stop();
   ui.setUndo(false);
   ui.setTasks(runner.tasks, t);
 }
 function refreshTask() {
+  if (stencil.check()) ui.setUndo(painting.canUndo());
   const before = runner.current;
   if (runner.check() === 'done') { ui.setTasks(runner.tasks, runner.current); ui.celebrate(before.id); startTask(); ui.celebrate(before.id); }
   else ui.setTasks(runner.tasks, runner.current);
@@ -74,7 +100,7 @@ stage.onTick((dt) => {
   if (!live) sx = sy = 0;
   const [fx, fz] = cam.forward();
   let wx = -fz * sx + fx * sy, wz = fx * sx + fz * sy; // screen right * sx + screen up * sy
-  const wantPaint = live && (inp.action || keys.has(' '));
+  const wantPaint = live && (inp.action || keys.has(' ')) && stencil.state.mode !== 'place';
 
   let px = 0, pz = 0;
   if (wantPaint && inp.assist && Math.hypot(wx, wz) > 0.05) {
@@ -99,5 +125,5 @@ stage.onTick((dt) => {
 
 // Hooks for the smoke and speed tests.
 stage.onTick(() => { window.__ready = true; });
-Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui });
+Object.assign(window, { __runner: runner, __stage: stage, __painting: painting, __walker: walker, __cam: cam, __ui: ui, __stencil: stencil, __board: board, __pick: (id) => { if (runner.select(id)) startTask(); } });
 maybeStats(stage);
