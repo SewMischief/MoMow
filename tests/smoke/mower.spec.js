@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const load = async (page) => { await page.goto('./'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 }); };
 
 // Renders one frame and reads the brightness of the ground at two field points.
-const brightness = (page, pts) => page.evaluate((pts) => {
+const read = (page, pts) => page.evaluate((pts) => {
   const st = window.__stage, cam = st.camera, gl = st.renderer.getContext();
   st.renderer.render(st.scene, cam);
   const mul = (m, p) => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * p[3]);
@@ -15,6 +15,15 @@ const brightness = (page, pts) => page.evaluate((pts) => {
     return out[0] + out[1] + out[2];
   });
 }, pts);
+// Slow machines (CI) may still be moving the camera into place: read until both points are on screen.
+async function brightness(page, pts) {
+  for (let i = 0; i < 30; i++) {
+    const v = await read(page, pts);
+    if (v.every((b) => b > 0)) return v;
+    await page.waitForTimeout(500);
+  }
+  return read(page, pts);
+}
 
 test('"Grass is good" skips straight to painting', async ({ page }) => {
   await load(page);
